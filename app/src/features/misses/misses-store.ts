@@ -1,6 +1,8 @@
 import type { MissRow } from '@alarm-calendar/core';
 import { create } from 'zustand';
 
+import { classifyUploadFailure } from '@/features/alarm-adapter/completion-flush';
+import { useAuthStore } from '@/features/auth/auth-store';
 import { fail, ok, type Result } from '@/lib/result';
 import { supabase } from '@/lib/supabase';
 
@@ -51,30 +53,44 @@ export const useMissesStore = create<MissesState>(() => ({
   waiting: readList(OUTBOX_KEY).length,
 }));
 
+const signedInUserId = (): string | null => useAuthStore.getState().session?.user.id ?? null;
+
+/** The waiting rows of whoever is signed in; another account's stay on the device for it. */
+function ownOutbox(): MissRow[] {
+  const userId = signedInUserId();
+  return readList(OUTBOX_KEY).filter((row) => userId === null || row.user_id === userId);
+}
+
 function publish(server: readonly MissRow[]): void {
-  const outbox = readList(OUTBOX_KEY);
+  const outbox = ownOutbox();
   writeList(CACHE_KEY, server);
   useMissesStore.setState({ misses: merged(server, outbox), waiting: outbox.length });
 }
 
+/** Signing out. What has not been uploaded stays: the device holds the only copy of it. */
 export function resetMisses(): void {
   writeList(CACHE_KEY, []);
-  writeList(OUTBOX_KEY, []);
   useMissesStore.setState({ misses: [], waiting: 0 });
 }
 
-/** Uploads what is waiting. A failure keeps it for the next try. */
+/**
+ * Uploads what is waiting, one row at a time: a row the server refuses for good (its alarm was deleted) is
+ * dropped and must not block the others. Anything else keeps the row for the next try.
+ */
 export async function flushMisses(): Promise<void> {
-  const outbox = readList(OUTBOX_KEY);
-  if (outbox.length === 0) return;
-  const { error } = await supabase.from('misses').upsert(outbox, { onConflict: 'event_id,occurrence_at' });
-  if (error !== null) {
-    console.warn("Could not upload the didn't-do-it records yet:", error.message);
-    return;
+  // Without a session the server would refuse every row, which would read as "refused for good".
+  if (signedInUserId() === null) return;
+  for (const row of ownOutbox()) {
+    const { error, status } = await supabase.from('misses').upsert(row, { onConflict: 'event_id,occurrence_at' });
+    let sent: MissRow[] = [row];
+    if (error !== null) {
+      console.warn("Could not upload a didn't-do-it record:", error.message);
+      if (classifyUploadFailure(status, error.message, error.code).kind === 'transient') return;
+      sent = [];
+    }
+    writeList(OUTBOX_KEY, readList(OUTBOX_KEY).filter((waiting) => waiting.id !== row.id));
+    publish(merged(readList(CACHE_KEY), sent));
   }
-  const sent = new Set(outbox.map((row) => row.id));
-  writeList(OUTBOX_KEY, readList(OUTBOX_KEY).filter((row) => !sent.has(row.id)));
-  publish(merged(readList(CACHE_KEY), outbox));
 }
 
 export async function loadMisses(): Promise<Result<MissRow[]>> {

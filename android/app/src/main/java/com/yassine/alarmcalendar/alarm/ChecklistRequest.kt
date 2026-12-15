@@ -11,8 +11,11 @@ object ChecklistRequest {
     private const val KEY = "checklist_event"
     private const val KEY_AT = "checklist_event_at"
 
-    /** A request older than this is stale: the person opened the app for something else. */
-    private const val FRESH_MS = 2 * 60 * 1000L
+    /**
+     * A request older than this is stale: the person opened the app for something else. Long enough to unlock the
+     * phone later or answer another ringing alarm first.
+     */
+    private const val FRESH_MS = 15 * 60 * 1000L
 
     /** Item lines of the notes, as parseChecklist in packages/core reads them. */
     private val ITEM = Regex("""^\s*(?:- |\[[ xX]?]\s*)(.*\S)\s*$""")

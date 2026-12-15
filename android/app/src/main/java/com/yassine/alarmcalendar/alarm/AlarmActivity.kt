@@ -280,7 +280,12 @@ class AlarmActivity : Activity() {
     }
 
     private fun openChecklist(occurrenceId: String) {
+        val ringing = AlarmHost.runtime(this).activeRinging()
+        // Done was refused: the alarm is still on, leave it in front.
+        if (ringing.any { it.occurrenceId == occurrenceId }) return
         ChecklistRequest.put(applicationContext, occurrenceId.substringBefore('@'))
+        // Another alarm is ringing: opening the app would cover it. The list opens when the app is next opened.
+        if (ringing.isNotEmpty()) return
         try {
             startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP))
         } catch (e: Exception) {
