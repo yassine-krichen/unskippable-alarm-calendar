@@ -23,6 +23,8 @@ class EngineCore(
         /** Far longer than any grace window, short enough that the state cannot grow without bound. */
         const val KNOWN_COMPLETION_RETENTION_MS = 7 * Instants.MS_PER_DAY
         const val FALLBACK_REFIRE_SECONDS = 120
+        const val STATUS_NOT_DONE = "not_done"
+        const val MISS_NOTE_MAX = 500
         /** Floor of the grace window, so an on-time alarm that is delivered slightly late still rings. */
         const val DELIVERY_TOLERANCE_MS = 60_000L
         /** Fewer days of horizon than this and the user is asked to open the app (the engine cannot expand recurrences). */
@@ -231,6 +233,33 @@ class EngineCore(
         return true
     }
 
+    /**
+     * "I can't do it": ends the occurrence and queues the reason (table misses, uploaded by the app). Nothing rings
+     * again for it. False if it was not ringing.
+     */
+    fun skip(occurrenceId: String, reason: String, note: String?, now: Long): Boolean {
+        val s = findRingingState(occurrenceId) ?: return false
+        val miss = Completion(
+            id = newId(),
+            userId = s.userId,
+            eventId = s.eventId,
+            occurrenceAt = s.occurrenceAt,
+            status = STATUS_NOT_DONE,
+            snoozesUsed = s.snoozesUsed,
+            doneAt = Instants.format(now),
+            reason = reason,
+            note = note?.trim()?.take(MISS_NOTE_MAX)?.ifEmpty { null },
+        )
+        state.pendingCompletions.removeAll { it.eventId == miss.eventId && it.occurrenceAt == miss.occurrenceAt }
+        state.pendingCompletions.add(miss)
+        mergeKnownCompletions(listOf(s.occurrenceId), now)
+        state.occurrences.remove(s)
+        advanceHandledThrough(s.eventId, s.occurrenceAtMs)
+        log("alarm.not_done", mapOf("occurrenceId" to occurrenceId, "reason" to reason))
+        evaluate(now)
+        return true
+    }
+
     /** Snoozes if the occurrence still allows it. False if it was not ringing or no snoozes are left. */
     fun snooze(occurrenceId: String, now: Long): Boolean {
         val s = findRingingState(occurrenceId) ?: return false
@@ -313,7 +342,7 @@ class EngineCore(
 
     /** Occurrence ids marked Done here that the app has not acknowledged yet. */
     fun pendingDoneOccurrenceIds(): List<String> =
-        state.pendingCompletions.map { "${it.eventId}@${it.occurrenceAt}" }
+        state.pendingCompletions.filter { it.status != STATUS_NOT_DONE }.map { "${it.eventId}@${it.occurrenceAt}" }
 
     /**
      * When the host must wake the engine next: the soonest of every wake-up time of a snoozed or re-firing alarm

@@ -1,4 +1,4 @@
-import type { AlarmAdapter, CompletionRow } from '@alarm-calendar/core';
+import type { AlarmAdapter, CompletionRow, MissRow } from '@alarm-calendar/core';
 
 export type UploadOutcome =
   | { kind: 'ok' }
@@ -26,6 +26,8 @@ export interface CompletionSyncDeps {
   upload(row: CompletionRow): Promise<UploadOutcome>;
   /** Who is signed in; the rows of another user stay in the engine for them. */
   userId(): string | null;
+  /** Takes a "didn't do it" into the app's own outbox, which uploads it (see misses-store.ts). */
+  saveMiss(row: MissRow): Promise<void>;
   /** At least one row reached the server. */
   onUploaded?(): void;
   /** A row was refused for good and forgotten; the app tells the person once per session. */
@@ -63,6 +65,14 @@ export async function flushCompletions(deps: CompletionSyncDeps): Promise<FlushR
     }
     // Signed out or switched account while an earlier row was in flight: the rest waits for the next run.
     if (deps.userId() !== userId) break;
+    if (row.status === 'not_done') {
+      const { id, user_id, event_id, occurrence_at, reason, note, done_at } = row;
+      // Kept on the device by the app from here on, so the engine can forget it whether or not it uploads now.
+      void deps.saveMiss({ id, user_id, event_id, occurrence_at, reason, note, created_at: done_at });
+      result.uploaded += 1;
+      acked.push(row.id);
+      continue;
+    }
     const outcome = await deps.upload(row);
     if (outcome.kind === 'transient') {
       deps.log?.('completions.flush_deferred', { reason: outcome.reason });

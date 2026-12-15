@@ -1,5 +1,5 @@
 import { registerPlugin } from '@capacitor/core';
-import type { CompletionRow, SchedulePayload } from '@alarm-calendar/core';
+import type { EngineRecord, SchedulePayload } from '@alarm-calendar/core';
 
 /** The screens `openPermissionSettings` can open (AlarmEnginePlugin.kt); anything else opens the app's own page. */
 export type PermissionKind =
@@ -39,10 +39,14 @@ export interface AlarmEnginePlugin {
   setSchedule(options: {
     payload: Omit<SchedulePayload, 'refillSource'>;
   }): Promise<{ accepted: boolean; dropped: { occurrences: number; eventInfo: number } }>;
-  peekCompletions(): Promise<{ completions: CompletionRow[] }>;
+  peekCompletions(): Promise<{ completions: EngineRecord[] }>;
   ackCompletions(options: { ids: string[] }): Promise<{ acked: number }>;
   getPendingDoneOccurrences(): Promise<{ ids: string[] }>;
   getPermissionStatus(): Promise<EnginePermissionStatus>;
+  /** The alarm just answered whose checklist to open (once), or null. */
+  takeChecklistRequest(): Promise<{ eventId: string | null }>;
+  /** The per-day lines of the home screen weather widget. */
+  setWeatherWidget(options: { days: Array<{ day: string; top: string; headline: string; tip: string }> }): Promise<void>;
   openPermissionSettings(options: { kind: PermissionKind }): Promise<{ opened: string; fallback: boolean }>;
 }
 

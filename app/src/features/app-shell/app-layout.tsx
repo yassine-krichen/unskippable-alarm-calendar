@@ -1,6 +1,7 @@
 import { useState, type CSSProperties } from 'react';
 import { Outlet, useLocation } from 'react-router';
 
+import { useChecklistRequest } from '@/features/checklists/use-checklist-request';
 import { useIsPhoneLayout } from '@/hooks/use-media-query';
 
 import { BottomTabBar } from './bottom-tab-bar';
@@ -13,6 +14,7 @@ import { showsTabBar } from './nav-items';
  */
 export function AppLayout() {
   const phone = useIsPhoneLayout();
+  useChecklistRequest();
   const { pathname } = useLocation();
   const tabs = phone && showsTabBar(pathname);
   // The measured height of the bar once it is on screen; until then the default below.

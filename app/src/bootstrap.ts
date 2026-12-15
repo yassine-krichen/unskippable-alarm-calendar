@@ -2,6 +2,7 @@ import { loadRecentCompletions } from '@/features/completions/completions-store'
 import { loadEvents } from '@/features/events/events-store';
 import { loadExamCompletions, loadExams } from '@/features/exams/exams-store';
 import { loadHabitCompletions } from '@/features/habits/habits-store';
+import { loadMisses } from '@/features/misses/misses-store';
 import { loadModes } from '@/features/modes/modes-store';
 import { fetchWalletAnchored } from '@/features/passes/passes-api';
 import { loadCheatDays, syncPassWallet } from '@/features/passes/passes-store';
@@ -45,6 +46,8 @@ export async function bootstrap(userId: string): Promise<string | null> {
 
   // The exams come with the modes: Exam mode's automatic window is derived from them, and the first schedule
   // push should already know it.
+  // Best effort: the records kept on this device are already in the store.
+  void loadMisses();
   const [cheatDays, events, completions, modes, exams] = await Promise.all([
     loadCheatDays(),
     loadEvents(),
@@ -70,6 +73,7 @@ async function loadExamCompletionsAfter(eventsError: string | null): Promise<voi
  * is included so a weekly grant that landed while away shows up. Returns the failure messages.
  */
 export async function refreshAll(): Promise<string[]> {
+  void loadMisses();
   const results = await Promise.all([
     loadSettings(),
     syncPassWallet(),

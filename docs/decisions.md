@@ -839,3 +839,19 @@ mirror (step 10) and the app code must follow these.
   - **No pull to refresh.** Realtime plus the resume and focus reloads keep the data current, and the gesture would fight the time grid's vertical scroll.
   - **Toasts** are bottom-center above the tab bar on the phone (sonner's `mobileOffset`) and top-center on the desktop, as before.
   - **Not done on purpose:** no text-size override or custom font scaling (the layout uses minimum heights and a measured tab bar instead), no gesture beyond the calendar swipe, no change to the native alarm screen, the permission dialog or the desktop alarm panel.
+
+## 2026-12-15: reasons, checklists, weather, month
+
+- **"Didn't do it" is its own table (`misses`), not a completion status.** An installed older version reads every
+  completions row as done. A miss cancels a Done made before it (`withoutMissed`); a later qada counts again.
+- **Misses are saved on the device first** (app outbox; engine queue on Android and Electron) and uploaded when the
+  server takes them, so they work offline and before `supabase db push` has created the table.
+- **Every alarm offers "I can't do it" with a reason**, the alarm screen included (owner's request). "Other" needs
+  text. Pre-prayer reminders do not offer it. Giving up a prayer ("Can't pray in time") now asks why.
+- **Prayer Later never passes the next prayer:** unchanged rule, now pinned by a test. Maghrib to Isha at Ariana
+  is 85 to 113 minutes over a year, so +60 is offered only early in the window.
+- **Checklists are the "- " lines of an alarm's notes.** No column, editable as text, readable by older versions.
+  Ticks are per device and per day.
+- **Month is our own grid**, not FullCalendar: everyday routine gets no mark, the tapped day is listed below.
+- **Weather is Open-Meteo** (no key), for the location in Settings; advice is computed in the app, and the Android
+  widget only prints what the app stored for each day.

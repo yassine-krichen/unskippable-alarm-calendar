@@ -92,6 +92,7 @@ object StateCodec {
                     .put("id", c.id).put("user_id", c.userId).put("event_id", c.eventId)
                     .put("occurrence_at", c.occurrenceAt).put("status", c.status)
                     .put("snoozes_used", c.snoozesUsed).put("done_at", c.doneAt)
+                    .put("reason", c.reason ?: JSONObject.NULL).put("note", c.note ?: JSONObject.NULL)
             )
         }
         return JSONObject()
@@ -151,6 +152,8 @@ object StateCodec {
                         status = json.optString("status", "done"),
                         snoozesUsed = json.optInt("snoozes_used", 0),
                         doneAt = json.optString("done_at", ""),
+                        reason = json.opt("reason") as? String,
+                        note = json.opt("note") as? String,
                     )
                 )
             }

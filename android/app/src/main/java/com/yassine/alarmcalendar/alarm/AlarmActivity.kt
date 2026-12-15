@@ -13,6 +13,8 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.text.InputFilter
+import android.widget.EditText
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
@@ -25,6 +27,7 @@ import android.widget.ScrollView
 import android.widget.TextView
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import com.yassine.alarmcalendar.MainActivity
 import com.yassine.alarmcalendar.engine.AlarmView
 import com.yassine.alarmcalendar.engine.EngineCore
 
@@ -42,6 +45,10 @@ class AlarmActivity : Activity() {
     private lateinit var content: LinearLayout
     private var displayed: String? = null
     private var answered = false
+    /** The occurrence "I can't do it" was pressed for: the screen asks why. The alarm keeps sounding meanwhile. */
+    private var asking: String? = null
+    private var otherChosen = false
+    private var reasonsShown = false
     private val redrawHandler = Handler(Looper.getMainLooper())
     private val redraw = Runnable { render() }
 
@@ -142,7 +149,17 @@ class AlarmActivity : Activity() {
             displayed = front.occurrenceId
             answered = false
         }
+        if (asking != null && asking != front.occurrenceId) stopAsking()
         val timeZone = AlarmHost.runtime(this).settings()?.timezone ?: "UTC"
+        if (asking != null) {
+            // Leave the reason screen as it is on a refresh: redrawing would wipe what is being typed.
+            if (!reasonsShown) {
+                content.removeAllViews()
+                buildReasons(front)
+                reasonsShown = true
+            }
+            return
+        }
         content.removeAllViews()
         build(front, active.size - 1, timeZone)
         // A prayer's choices change with the clock: redraw at the next such instant instead of leaving a stale button.
@@ -161,7 +178,8 @@ class AlarmActivity : Activity() {
             label(view.title, 32f, Color.WHITE, Typeface.DEFAULT_BOLD).apply { maxLines = 5 },
             margins(top = 40),
         )
-        val notes = view.notes?.takeIf { it.isNotBlank() }
+        val items = ChecklistRequest.itemsOf(view.notes)
+        val notes = if (items.isEmpty()) view.notes?.takeIf { it.isNotBlank() } else items.joinToString("\n") { "☐  $it" }
         if (notes != null) {
             content.addView(label(notes, 18f, 0xB3FFFFFF.toInt(), Typeface.DEFAULT), margins(top = 16))
         }
@@ -177,12 +195,97 @@ class AlarmActivity : Activity() {
                 margins(top = 24, bottom = 12),
             )
         }
-        val doneText = if (view.kind == "prayer") "Prayed" else "Done"
-        content.addView(button(doneText, 72, Color.WHITE, Color.BLACK, null) { answer(view) { AlarmController.done(this, it) } }, margins(top = 16))
+        val doneText = when {
+            view.kind == "prayer" -> "Prayed"
+            items.isNotEmpty() -> "Done · open checklist"
+            else -> "Done"
+        }
+        content.addView(
+            button(doneText, 72, Color.WHITE, Color.BLACK, null) {
+                answer(view) { AlarmController.done(this, it) }
+                if (items.isNotEmpty()) openChecklist(view.occurrenceId)
+            },
+            margins(top = 16),
+        )
         view.snoozeLabel?.let { snooze ->
             content.addView(button(snooze, 64, 0xFF1A1A1A.toInt(), Color.WHITE, 0xFF3A3A3A.toInt()) { answer(view) { AlarmController.snooze(this, it) } }, margins(top = 12))
         }
         buildPrayerChoices(view, timeZone)
+        // Giving a prayer up is already behind "Can't pray in time", which asks why.
+        if (view.kind != "pre_prayer" && view.cantNow != EngineCore.CANT_NOW_GIVE_UP) {
+            content.addView(button("I can't do it", 52, Color.BLACK, 0xCCFFFFFF.toInt(), null) { ask(view) }, margins(top = 8))
+        }
+    }
+
+    private fun ask(view: AlarmView) {
+        asking = view.occurrenceId
+        reasonsShown = false
+        redrawHandler.removeCallbacks(redraw)
+        render()
+    }
+
+    private fun stopAsking() {
+        asking = null
+        otherChosen = false
+        reasonsShown = false
+    }
+
+    private fun buildReasons(view: AlarmView) {
+        content.addView(label("Why not: ${view.title}?", 24f, Color.WHITE, Typeface.DEFAULT_BOLD), margins(bottom = 12))
+        if (otherChosen) {
+            val input = EditText(this).apply {
+                setTextColor(Color.WHITE)
+                setHintTextColor(0x99FFFFFF.toInt())
+                hint = "What got in the way?"
+                filters = arrayOf(InputFilter.LengthFilter(EngineCore.MISS_NOTE_MAX))
+                minLines = 2
+            }
+            content.addView(input, margins(top = 8))
+            content.addView(
+                button("Save reason", 64, Color.WHITE, Color.BLACK, null) {
+                    val note = input.text.toString().trim()
+                    if (note.isNotEmpty()) pick(view, "other", note)
+                },
+                margins(top = 12),
+            )
+            input.requestFocus()
+        } else {
+            for (reason in MissReasons.forAlarm(view.kind == "prayer")) {
+                content.addView(
+                    button(reason.label, 52, 0xFF1A1A1A.toInt(), Color.WHITE, 0xFF3A3A3A.toInt()) {
+                        if (reason.id == "other") {
+                            otherChosen = true
+                            reasonsShown = false
+                            render()
+                        } else {
+                            pick(view, reason.id, null)
+                        }
+                    },
+                    margins(top = 8),
+                )
+            }
+        }
+        content.addView(
+            button("Back to the alarm", 52, Color.BLACK, 0xCCFFFFFF.toInt(), null) {
+                stopAsking()
+                render()
+            },
+            margins(top = 8),
+        )
+    }
+
+    private fun pick(view: AlarmView, reason: String, note: String?) {
+        stopAsking()
+        answer(view) { AlarmController.skip(this, it, reason, note) }
+    }
+
+    private fun openChecklist(occurrenceId: String) {
+        ChecklistRequest.put(applicationContext, occurrenceId.substringBefore('@'))
+        try {
+            startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP))
+        } catch (e: Exception) {
+            AlarmHost.log("activity.show_failed", mapOf("error" to e.javaClass.simpleName))
+        }
     }
 
     /** A prayer with a window: Later (only the options that still fit), Can't now, and when its time ends. */
@@ -204,7 +307,14 @@ class AlarmActivity : Activity() {
         } else {
             "Can't now · last call ${TimeText.time(this, view.lastCallAtMs ?: view.occurrenceAtMs, timeZone)}"
         }
-        content.addView(button(cantNowText, 56, 0xFF1A1A1A.toInt(), Color.WHITE, 0xFF3A3A3A.toInt()) { answer(view) { AlarmController.cantNow(this, it, view.cantNow ?: EngineCore.CANT_NOW_UNTIL_LAST_CALL) } }, margins(top = 12))
+        content.addView(
+            button(cantNowText, 56, 0xFF1A1A1A.toInt(), Color.WHITE, 0xFF3A3A3A.toInt()) {
+                // Giving the prayer up always says why; quieting it until the last call does not.
+                if (view.cantNow == EngineCore.CANT_NOW_GIVE_UP) ask(view)
+                else answer(view) { AlarmController.cantNow(this, it, EngineCore.CANT_NOW_UNTIL_LAST_CALL) }
+            },
+            margins(top = 12),
+        )
         view.windowEndMs?.let {
             content.addView(
                 label("${view.title} time ends ${TimeText.time(this, it, timeZone)}", 16f, 0x99FFFFFF.toInt(), Typeface.DEFAULT).apply { gravity = Gravity.CENTER },

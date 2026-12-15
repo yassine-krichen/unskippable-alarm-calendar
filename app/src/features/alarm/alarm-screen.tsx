@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router';
 
 import { Button } from '@/components/ui/button';
+import { ReasonPicker } from '@/features/misses/reason-picker';
 
 import { CUSTOM_SOUND_ID, DEFAULT_SOUND_ID, soundUrl } from './alarm-sounds';
 import { nextChoiceChangeMs } from './choice-changes';
@@ -32,6 +33,8 @@ export function AlarmScreen() {
   const [state, setState] = useState<LoadState>({ kind: 'loading' });
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
+  /** "I can't do it" was pressed: the screen asks why. The alarm keeps sounding until a reason is picked. */
+  const [asking, setAsking] = useState(false);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   // Set while the user's own sound file is playing from a blob; released with the window.
   const objectUrlRef = useRef<string | null>(null);
@@ -164,6 +167,43 @@ export function AlarmScreen() {
     setBusy(false);
   }
 
+  async function skip(reason: string, note: string | null): Promise<void> {
+    const api = window.alarmApi;
+    if (api === undefined || occurrenceId === null) return;
+    setBusy(true);
+    setProblem(null);
+    try {
+      const result = await api.skip(occurrenceId, reason, note);
+      if (result.ok) {
+        audioRef.current?.pause();
+        return;
+      }
+      setAsking(false);
+    } catch {
+      setProblem("That didn't work. Try again.");
+    }
+    setBusy(false);
+  }
+
+  if (asking && state.kind === 'ready') {
+    return (
+      <main className="dark flex h-dvh flex-col justify-center gap-3 overflow-y-auto border border-white/20 bg-black px-8 py-6 text-white">
+        <h1 className="text-center text-2xl font-semibold text-balance">Why not: {state.view.title}?</h1>
+        <div className="mx-auto w-full max-w-sm">
+          <ReasonPicker prayer={state.view.kind === 'prayer'} disabled={busy} onPick={(reason, note) => void skip(reason, note)} />
+        </div>
+        <Button variant="ghost" className="self-center" onClick={() => setAsking(false)}>
+          Back to the alarm
+        </Button>
+        {problem !== null ? (
+          <p className="text-center text-base text-neutral-300" role="alert">
+            {problem}
+          </p>
+        ) : null}
+      </main>
+    );
+  }
+
   return (
     <main className="dark flex h-dvh flex-col items-center justify-center gap-4 border border-white/20 bg-black px-8 py-6 text-center text-white">
       {state.kind === 'loading' ? (
@@ -208,7 +248,8 @@ export function AlarmScreen() {
                 choices={state.view.prayerChoices}
                 busy={busy}
                 onLater={(minutes) => void choose({ later: minutes })}
-                onCantNow={(shown) => void choose({ cantNow: shown })}
+                // Giving a prayer up always says why; quieting it until the last call does not.
+                onCantNow={(shown) => (shown === 'give_up' ? setAsking(true) : void choose({ cantNow: shown }))}
               />
             ) : null}
             {state.view.snoozeLabel !== null ? (
@@ -221,6 +262,11 @@ export function AlarmScreen() {
               >
                 <AlarmClockIcon className="size-5" />
                 {state.view.snoozeLabel}
+              </Button>
+            ) : null}
+            {state.view.kind !== 'pre_prayer' && state.view.prayerChoices?.cantNow !== 'give_up' ? (
+              <Button variant="ghost" disabled={busy} onClick={() => setAsking(true)} className="h-10 w-full text-base">
+                I can't do it
               </Button>
             ) : null}
           </div>

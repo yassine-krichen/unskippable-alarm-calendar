@@ -36,6 +36,9 @@ import { ignoreAfterSwipe, useHorizontalSwipe } from '@/hooks/use-horizontal-swi
 import { useIsPhoneLayout } from '@/hooks/use-media-query';
 import { zonedDate } from '@/lib/zoned-time';
 
+import { WeatherCard } from '@/features/weather/weather-card';
+import { useForecast } from '@/features/weather/weather-store';
+
 import { AgendaView } from './agenda-view';
 import { CalendarGrid } from './calendar-grid';
 import {
@@ -48,6 +51,7 @@ import {
   viewTitle,
   type CalendarView,
 } from './calendar-range';
+import { MonthGrid } from './month-grid';
 import { useCalendarData } from './use-calendar-data';
 
 const VIEW_LABELS: Record<CalendarView, string> = {
@@ -88,6 +92,8 @@ function CalendarScreen({ settings }: { settings: Settings }) {
   const [modeDialogOpen, setModeDialogOpen] = useState(false);
   const [anchorOverride, setAnchorOverride] = useState<string | null>(null);
   const sheet = useEventSheet(settings);
+  const [pickedDay, setPickedDay] = useState<string | null>(null);
+  const { forecast } = useForecast(settings);
 
   const tz = settings.timezone;
   const weekStartsOn = settings.week_starts_on;
@@ -111,14 +117,52 @@ function CalendarScreen({ settings }: { settings: Settings }) {
     sheet.openEdit(eventId, key === undefined ? null : (allOccurrences.find((item) => item.key === key) ?? null));
   }
 
-  function openDay(day: string): void {
-    setAnchorOverride(day);
-    changeView('day');
-  }
-
   const loading = eventsStatus === 'idle' || eventsStatus === 'loading';
   const offeredViews = phone ? PHONE_VIEWS : DESKTOP_VIEWS;
-  const phoneGridView = view === 'agenda' || view === 'week' ? 'day' : view;
+  const phoneGridView = view === 'three-day' ? view : 'day';
+
+  // The day listed under the month: the tapped one while it is in the month shown, else today, else the 1st.
+  const month = anchor.slice(0, 7);
+  const selectedDay =
+    pickedDay !== null && pickedDay.startsWith(month)
+      ? pickedDay
+      : todayInZone.startsWith(month)
+        ? todayInZone
+        : `${month}-01`;
+
+  const monthView = (
+    <div className="flex flex-col gap-2 px-1 pb-24">
+      <MonthGrid
+        anchor={anchor}
+        weekStartsOn={weekStartsOn}
+        today={todayInZone}
+        selected={selectedDay}
+        occurrences={occurrences}
+        cheatDays={data.cheatDaySet}
+        modeDays={modeDays}
+        stretchDays={data.stretchDays}
+        holidayDays={data.holidayDays}
+        skies={new Map((forecast?.days ?? []).map((item) => [item.day, item.sky]))}
+        onSelect={setPickedDay}
+      />
+      <WeatherCard settings={settings} day={selectedDay} className="mx-1" />
+      <AgendaView
+        start={selectedDay}
+        days={1}
+        today={todayInZone}
+        tz={tz}
+        events={events}
+        occurrences={occurrences.filter((item) => item.day === selectedDay)}
+        hiddenCount={0}
+        cheatDays={data.cheatDaySet}
+        modeDays={modeDays}
+        holidayDays={data.holidayDays}
+        stretchDays={data.stretchDays}
+        onEdit={openAlarm}
+        onCreate={() => sheet.openCreate({ date: selectedDay, time: '09:00' })}
+      />
+    </div>
+  );
 
   const periodButtons = (
     <>
@@ -288,29 +332,29 @@ function CalendarScreen({ settings }: { settings: Settings }) {
         </div>
       ) : loading ? (
         <CalendarSkeleton />
+      ) : phone && view === 'month' ? (
+        <div className="swipe-x min-h-0 flex-1 touch-pan-y overflow-y-auto" {...swipe.handlers}>
+          {monthView}
+        </div>
       ) : phone ? (
         // One grid for every phone view, remounted per view so FullCalendar starts on the right one. touch-pan-y
         // (and the rule in index.css for its inner scroller) keeps the vertical scroll native and leaves sideways
         // movement to the swipe hook.
-        <div className="swipe-x min-h-0 flex-1 touch-pan-y px-1 pb-1" {...swipe.handlers}>
-          <CalendarGrid
-            key={phoneGridView}
-            view={phoneGridView}
-            compact
-            onPickDay={ignoreAfterSwipe(swipe.tracker, openDay)}
-            {...gridProps}
-          />
+        <div className="swipe-x flex min-h-0 flex-1 touch-pan-y flex-col gap-1 px-1 pb-1" {...swipe.handlers}>
+          {view === 'day' ? <WeatherCard settings={settings} day={anchor} className="mx-1 shrink-0" /> : null}
+          <CalendarGrid key={phoneGridView} view={phoneGridView} {...gridProps} />
         </div>
       ) : (
         <>
           <TabsContent value="week" className="min-h-0 flex-1 px-2 pb-2 sm:px-4">
             <CalendarGrid view="week" {...gridProps} />
           </TabsContent>
-          <TabsContent value="month" className="min-h-0 flex-1 px-2 pb-2 sm:px-4">
-            <CalendarGrid view="month" {...gridProps} />
+          <TabsContent value="month" className="min-h-0 flex-1 overflow-y-auto px-2 pb-2 sm:px-4">
+            <div className="mx-auto max-w-3xl">{monthView}</div>
           </TabsContent>
           <TabsContent value="agenda" className="min-h-0 flex-1 overflow-y-auto">
             <AgendaView
+              forecast={forecast?.days}
               start={anchor}
               days={AGENDA_DAYS}
               today={todayInZone}

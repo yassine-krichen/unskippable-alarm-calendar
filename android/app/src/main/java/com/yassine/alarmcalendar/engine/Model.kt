@@ -98,6 +98,9 @@ data class Completion(
     val status: String,
     val snoozesUsed: Int,
     val doneAt: String,
+    /** Set only for a "didn't do it" (status [EngineCore.STATUS_NOT_DONE]). */
+    val reason: String? = null,
+    val note: String? = null,
 )
 
 /** Everything except the schedule that must survive a process death. */

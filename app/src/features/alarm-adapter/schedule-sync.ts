@@ -4,6 +4,7 @@ import type {
   CompletionRow,
   EventRow,
   ExamRow,
+  MissRow,
   ModeActivationRow,
   ModeConfig,
   ModeRow,
@@ -15,6 +16,7 @@ import type {
 import { useCompletionsStore } from '@/features/completions/completions-store';
 import { useEventsStore } from '@/features/events/events-store';
 import { useExamsStore } from '@/features/exams/exams-store';
+import { useMissesStore } from '@/features/misses/misses-store';
 import { useModesStore } from '@/features/modes/modes-store';
 import { usePassesStore } from '@/features/passes/passes-store';
 import { subscribeAppResume } from '@/lib/app-resume';
@@ -35,6 +37,8 @@ interface ScheduleInputs {
   cheatDays: string[];
   settings: Settings;
   completions: CompletionRow[];
+  /** "Didn't do it" records: like a completion, they stop that occurrence from ringing. */
+  misses: MissRow[];
   /** The modes and what Exam mode's window is derived from: replaced as a whole by their stores. */
   modes: ModeRow[];
   rules: ModeRuleRow[];
@@ -55,6 +59,7 @@ function sameInputs(a: ScheduleInputs, b: ScheduleInputs): boolean {
     a.cheatDays === b.cheatDays &&
     a.settings === b.settings &&
     a.completions === b.completions &&
+    a.misses === b.misses &&
     a.modes === b.modes &&
     a.rules === b.rules &&
     a.activations === b.activations &&
@@ -115,6 +120,7 @@ export function startScheduleSync({
       cheatDays: usePassesStore.getState().cheatDays,
       settings,
       completions: useCompletionsStore.getState().completions,
+      misses: useMissesStore.getState().misses,
       modes: useModesStore.getState().modes,
       rules: useModesStore.getState().rules,
       activations: useModesStore.getState().activations,
@@ -155,7 +161,7 @@ export function startScheduleSync({
           sound: inputs.sound,
           ...(inputs.prayerSound === null ? {} : { prayerSound: inputs.prayerSound }),
         },
-        completions: inputs.completions,
+        completions: inputs.misses.length === 0 ? inputs.completions : [...inputs.completions, ...inputs.misses],
         // No modes at all: no `modes` key, so the payload is what it was before modes existed.
         ...(inputs.modes.length === 0 ? {} : { modes: modeConfigOf(inputs) }),
         now: at,
@@ -194,6 +200,9 @@ export function startScheduleSync({
     }),
     useCompletionsStore.subscribe((state, previous) => {
       if (state.completions !== previous.completions) pushSoon();
+    }),
+    useMissesStore.subscribe((state, previous) => {
+      if (state.misses !== previous.misses) pushSoon();
     }),
     useModesStore.subscribe((state, previous) => {
       if (state.modes !== previous.modes || state.rules !== previous.rules || state.activations !== previous.activations) {

@@ -53,6 +53,8 @@ function fakePlugin(overrides: Partial<AlarmEnginePlugin> = {}) {
     ackCompletions: record('ackCompletions', { acked: 0 }),
     getPendingDoneOccurrences: record('getPendingDoneOccurrences', { ids: [] as string[] }),
     getPermissionStatus: record('getPermissionStatus', PERMISSIONS),
+    takeChecklistRequest: () => Promise.resolve({ eventId: null }),
+    setWeatherWidget: () => Promise.resolve(),
     openPermissionSettings: record('openPermissionSettings', { opened: 'x', fallback: false }),
     ...overrides,
   };

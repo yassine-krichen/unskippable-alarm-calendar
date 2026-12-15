@@ -1,5 +1,5 @@
 import type { CantNowChoice } from './prayer-times';
-import type { CompletionRow, EventKind, SchedulePayload } from './types';
+import type { EngineRecord, EventKind, SchedulePayload } from './types';
 
 /**
  * Types shared by the Electron main process, its preload scripts and the React
@@ -82,6 +82,8 @@ export interface AlarmApi {
    * names a file: main reads the one it copied into its own data folder.
    */
   readCustomSound(occurrenceId: string): Promise<CustomSoundData | null>;
+  /** "I can't do it": ends the alarm and records why. */
+  skip(occurrenceId: string, reason: string, note: string | null): Promise<ActionResult>;
 }
 
 /** How many rows main refused from one schedule push; all zero when everything was accepted. */
@@ -119,7 +121,7 @@ export interface DesktopSession {
 export interface DesktopApi {
   /** Rejects when the payload as a whole is unusable; otherwise reports rows it had to drop. */
   setSchedule(payload: SchedulePayload): Promise<ScheduleResult>;
-  drainCompletions(): Promise<CompletionRow[]>;
+  drainCompletions(): Promise<EngineRecord[]>;
   /** Occurrence ids (`<event id>@<instant>`) marked Done on this device that the server has not accepted yet. */
   getPendingDoneOccurrences(): Promise<string[]>;
   /** Null signs out: main forgets the token and stops flushing. */

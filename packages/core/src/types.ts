@@ -106,6 +106,30 @@ export interface CompletionRow {
   done_at: string;
 }
 
+/** An occurrence the person said they did not do, and why (table misses). */
+export interface MissRow {
+  id: string;
+  user_id: string;
+  event_id: string;
+  /** Scheduled time of the occurrence; with event_id it identifies the occurrence. */
+  occurrence_at: string;
+  /** A MISS_REASONS id (misses.ts). */
+  reason: string;
+  /** Free text, for "other" mostly. */
+  note: string | null;
+  created_at: string;
+}
+
+/** A "didn't do it" as an alarm engine queues it until it is saved: a completion row's shape plus the reason. */
+export interface MissRecord extends Omit<CompletionRow, 'status'> {
+  status: 'not_done';
+  reason: string;
+  note: string | null;
+}
+
+/** What an engine hands the app to save: a Done (completions) or a "didn't do it" (misses). */
+export type EngineRecord = CompletionRow | MissRecord;
+
 /**
  * The prayer-time columns of settings (migration prayer_times). Defaults are Ariana, Tunis with the
  * Tunisian convention; see DEFAULT_PRAYER_SETTINGS in prayer-times.ts.
@@ -334,7 +358,7 @@ export interface AlarmAdapter {
    * `ackCompletions`, so a failed or interrupted upsert loses nothing and the next call returns them again.
    * Empty where main saves completions itself (desktop) or the app writes them straight away.
    */
-  peekCompletions(): Promise<CompletionRow[]>;
+  peekCompletions(): Promise<EngineRecord[]>;
   /** Forgets completions (by their row `id`) the server has accepted. Unknown ids are ignored. */
   ackCompletions(ids: string[]): Promise<void>;
   /**

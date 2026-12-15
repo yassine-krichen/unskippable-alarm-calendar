@@ -44,6 +44,12 @@ object AlarmController {
         afterChange(context)
     }
 
+    /** "I can't do it", with the reason. */
+    fun skip(context: Context, occurrenceId: String, reason: String, note: String?) {
+        AlarmHost.runtime(context).skip(occurrenceId, reason, note)
+        afterChange(context)
+    }
+
     /** Later on a prayer with a window: ring again after `minutes` (not a snooze). */
     fun later(context: Context, occurrenceId: String, minutes: Int) {
         AlarmHost.runtime(context).later(occurrenceId, minutes)

@@ -10,6 +10,7 @@ import com.getcapacitor.PluginCall
 import com.getcapacitor.PluginMethod
 import com.getcapacitor.annotation.CapacitorPlugin
 import com.yassine.alarmcalendar.engine.EngineRuntime
+import com.yassine.alarmcalendar.widget.WeatherWidget
 
 /**
  * The native side of the app's AlarmAdapter (spec section 2): the app pushes the precomputed schedule, the engine
@@ -50,7 +51,8 @@ class AlarmEnginePlugin : Plugin() {
                 JSObject()
                     .put("id", c.id).put("user_id", c.userId).put("event_id", c.eventId)
                     .put("occurrence_at", c.occurrenceAt).put("status", c.status)
-                    .put("snoozes_used", c.snoozesUsed).put("done_at", c.doneAt),
+                    .put("snoozes_used", c.snoozesUsed).put("done_at", c.doneAt)
+                    .apply { if (c.reason != null) put("reason", c.reason).put("note", c.note ?: org.json.JSONObject.NULL) },
             )
         }
         call.resolve(JSObject().put("completions", rows))
@@ -70,6 +72,20 @@ class AlarmEnginePlugin : Plugin() {
         val ids = JSArray()
         for (id in AlarmHost.runtime(context).pendingDoneOccurrenceIds()) ids.put(id)
         call.resolve(JSObject().put("ids", ids))
+    }
+
+    /** The alarm just answered whose checklist the app should open, once (`{ eventId }`, null when none). */
+    @PluginMethod
+    fun takeChecklistRequest(call: PluginCall) {
+        call.resolve(JSObject().put("eventId", ChecklistRequest.take(context) ?: org.json.JSONObject.NULL))
+    }
+
+    /** The per-day lines of the home screen weather widget (`{ days }`). */
+    @PluginMethod
+    fun setWeatherWidget(call: PluginCall) {
+        val days = call.getArray("days") ?: return call.reject("days is required")
+        WeatherWidget.store(context.applicationContext, days)
+        call.resolve()
     }
 
     @PluginMethod

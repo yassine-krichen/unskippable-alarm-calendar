@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { buildSchedulePayload, localDateString, occurrencesBetween } from '@alarm-calendar/core';
-import type { AlarmSettings, CompletionRow, EventRow } from '@alarm-calendar/core';
+import type { EngineRecord, AlarmSettings, CompletionRow, EventRow } from '@alarm-calendar/core';
 
 import { emptyCache as emptyLegacyCache } from '../test-fixtures/legacy/legacy-cache';
 import { AlarmScheduler as LegacyScheduler } from '../test-fixtures/legacy/legacy-scheduler';
@@ -161,7 +161,7 @@ function makeProbes(clock: FakeClock, settings: AlarmSettings): [Probe, Probe] {
   return [old, next];
 }
 
-const pendingKey = (row: CompletionRow): string => `${row.event_id}@${row.occurrence_at}#${row.snoozes_used}`;
+const pendingKey = (row: EngineRecord): string => `${row.event_id}@${row.occurrence_at}#${row.snoozes_used}`;
 
 type Policy = (probe: Probe, ring: Ring) => void;
 

@@ -1,6 +1,6 @@
 import type {
   AlarmAdapter,
-  CompletionRow,
+  EngineRecord,
   DesktopApi,
   PermissionStatus,
   ScheduleDropped,
@@ -38,7 +38,7 @@ export class ElectronAlarmAdapter implements AlarmAdapter {
    * electron/src/completion-flusher.ts), so handing them out here as well would write twice.
    * Kept because the interface is shared with Android, where the app does the upsert.
    */
-  peekCompletions(): Promise<CompletionRow[]> {
+  peekCompletions(): Promise<EngineRecord[]> {
     return this.bridge.drainCompletions();
   }
 

@@ -35,3 +35,18 @@ export function parseCantNowRequest(payload: unknown): CantNowRequest | null {
   if (shown !== 'until_last_call' && shown !== 'give_up') return null;
   return { occurrenceId: occurrenceId as string, shown };
 }
+
+export interface SkipRequest {
+  occurrenceId: string;
+  reason: string;
+  note: string | null;
+}
+
+/** The "I can't do it" payload; the reason itself is checked by the scheduler. */
+export function parseSkipRequest(payload: unknown): SkipRequest | null {
+  if (typeof payload !== 'object' || payload === null) return null;
+  const { occurrenceId, reason, note } = payload as Record<string, unknown>;
+  if (typeof occurrenceId !== 'string' || typeof reason !== 'string' || reason.length > 40) return null;
+  if (note !== null && typeof note !== 'string') return null;
+  return { occurrenceId, reason, note };
+}

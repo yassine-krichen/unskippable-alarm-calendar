@@ -21,11 +21,12 @@ import { initialScrollTime } from './calendar-range';
 import '@fullcalendar/react/skeleton.css';
 import '@fullcalendar/react/themes/classic/theme.css';
 
-type GridView = 'day' | 'three-day' | 'week' | 'month';
+/** Month is MonthGrid, not FullCalendar. */
+type GridView = 'day' | 'three-day' | 'week';
 
 interface CalendarGridProps {
   view: GridView;
-  /** The phone layout: Month shows compact chips and a tap on a day opens that day instead of a new alarm. */
+  /** The phone layout: today opens scrolled to an hour before now. */
   compact?: boolean;
   /** The day the grid should show, 'yyyy-MM-dd'. */
   anchor: string;
@@ -43,15 +44,12 @@ interface CalendarGridProps {
   onCreate: (slot: EventSlot) => void;
   /** An alarm was tapped; `key` is the occurrence's key. */
   onEdit: (eventId: string, key: string) => void;
-  /** Compact Month only: a day was tapped. */
-  onPickDay?: (day: string) => void;
 }
 
 const INITIAL_VIEW: Record<GridView, string> = {
   day: 'timeGridDay',
   'three-day': 'threeDay',
   week: 'timeGridWeek',
-  month: 'dayGridMonth',
 };
 
 // FullCalendar has no built-in three-day grid: a timeGrid view that lasts three days.
@@ -77,9 +75,7 @@ export function CalendarGrid({
   stretchDays,
   onCreate,
   onEdit,
-  onPickDay,
 }: CalendarGridProps) {
-  const compactMonth = compact && view === 'month';
   const controller = useCalendarController();
   // A cheat day is hatched; a day under a mode is tinted; a day of Ramadan is washed green. Any can share a day.
   const dayClass = (day: string): string =>
@@ -121,7 +117,7 @@ export function CalendarGrid({
       scrollTime={initialScrollTime(compact, anchor, new Date(), tz)}
       slotDuration="00:30:00"
       // A number, not true: "auto" makes FullCalendar render an `inert=""` probe that React 19 warns about.
-      dayMaxEvents={compactMonth ? 2 : 3}
+      dayMaxEvents={3}
       eventTimeFormat={TIME_24H}
       slotHeaderFormat={TIME_24H}
       events={allEvents}
@@ -209,15 +205,9 @@ export function CalendarGrid({
         );
       }}
       dateClick={(info) => {
-        if (compactMonth && onPickDay) onPickDay(zonedDate(info.date, tz));
-        else onCreate(slotFromClick({ instant: info.date, allDay: info.allDay }, tz, new Date()));
+        onCreate(slotFromClick({ instant: info.date, allDay: info.allDay }, tz, new Date()));
       }}
       eventClick={(info) => {
-        // A chip is too small to hit on its own in the compact Month: any tap in a cell opens that day.
-        if (compactMonth && onPickDay && info.event.start) {
-          onPickDay(zonedDate(info.event.start, tz));
-          return;
-        }
         if (info.event.extendedProps['holiday'] === true) return;
         const eventId: unknown = info.event.extendedProps['eventId'];
         if (typeof eventId === 'string') onEdit(eventId, info.event.id);

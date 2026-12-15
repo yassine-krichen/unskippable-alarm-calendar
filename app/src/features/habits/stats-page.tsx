@@ -28,6 +28,7 @@ import { Separator } from '@/components/ui/separator';
 import { Skeleton } from '@/components/ui/skeleton';
 import { PageHeader } from '@/features/app-shell/page-header';
 import { useEventsStore } from '@/features/events/events-store';
+import { MissSummarySection } from '@/features/misses/miss-summary';
 import { useIsPhoneLayout } from '@/hooks/use-media-query';
 
 import { sortHabits, unrankedProgress, weeksLabel } from './habit-view';
@@ -85,6 +86,7 @@ export function StatsPage() {
             ) : null}
             {view.report.habits.length > 0 ? <OverallCard report={view.report} /> : null}
             <HabitList habits={sortHabits(view.report.habits)} pending={view.pending} loading={view.loading} />
+            <MissSummarySection />
             <HowRanksWork />
           </>
         )}

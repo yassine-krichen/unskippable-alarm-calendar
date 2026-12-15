@@ -9,6 +9,7 @@ export const ALARM_CHANNELS = {
   snooze: 'alarm:snooze',
   later: 'alarm:later',
   cantNow: 'alarm:cant-now',
+  skip: 'alarm:skip',
   customSound: 'alarm:custom-sound',
 } as const;
 

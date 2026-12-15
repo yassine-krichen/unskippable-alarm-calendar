@@ -1,4 +1,6 @@
 import {
+  MISS_NOTE_MAX,
+  MISS_REASONS,
   applySnooze,
   buildModeTimeline,
   expandSchedule,
@@ -15,6 +17,8 @@ import type {
   AlarmSettings,
   CantNowChoice,
   CompletionRow,
+  EngineRecord,
+  MissRecord,
   ModeConfig,
   ModeTimeline,
   ScheduleEventInfo,
@@ -188,7 +192,7 @@ export class AlarmScheduler {
   }
 
   /** Records a completion the server accepted. Caller persists. */
-  markCompleted(completion: CompletionRow): void {
+  markCompleted(completion: EngineRecord): void {
     this.mergeKnownCompletions([
       makeOccurrenceId(completion.event_id, new Date(completion.occurrence_at)),
     ]);
@@ -435,6 +439,38 @@ export class AlarmScheduler {
     this.deps.persist(cache);
     this.deps.log('alarm.done', { occurrenceId, snoozesUsed: state.snoozesUsed });
     this.evaluate('done');
+    return true;
+  }
+
+  /**
+   * "I can't do it": ends the occurrence and queues the reason (table misses). False if it was not ringing or the
+   * reason is not one the app knows.
+   */
+  skip(occurrenceId: string, reason: string, note: string | null): boolean {
+    const state = this.findRingingState(occurrenceId);
+    if (state === null || !MISS_REASONS.some((known) => known.id === reason)) return false;
+
+    const cache = this.deps.cache;
+    const miss: MissRecord = {
+      id: this.deps.newId(),
+      user_id: state.userId,
+      event_id: state.eventId,
+      occurrence_at: state.occurrenceAt,
+      status: 'not_done',
+      snoozes_used: state.snoozesUsed,
+      done_at: this.deps.now().toISOString(),
+      reason,
+      note: note === null ? null : note.trim().slice(0, MISS_NOTE_MAX) || null,
+    };
+    cache.pendingCompletions = cache.pendingCompletions.filter(
+      (existing) => existing.event_id !== miss.event_id || existing.occurrence_at !== miss.occurrence_at
+    );
+    cache.pendingCompletions.push(miss);
+    this.removeState(state);
+    this.advanceHandledThrough(state.eventId, new Date(state.occurrenceAt));
+    this.deps.persist(cache);
+    this.deps.log('alarm.not_done', { occurrenceId, reason });
+    this.evaluate('skip');
     return true;
   }
 

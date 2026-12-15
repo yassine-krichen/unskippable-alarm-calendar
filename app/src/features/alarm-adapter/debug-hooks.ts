@@ -3,6 +3,8 @@ import type { EventRow, Settings } from '@alarm-calendar/core';
 import { checkPermissions, usePermissionsStore } from '@/features/permissions/permissions-store';
 
 import { AlarmEngine } from './alarm-engine-plugin';
+import { recordMiss } from '@/features/misses/misses-store';
+
 import { flushCompletions } from './completion-flush';
 import { uploadToSupabase } from './completion-sync';
 import { getAlarmAdapter } from './create-alarm-adapter';
@@ -119,7 +121,8 @@ export function installAlarmDebugHooks(): void {
     flush: () =>
       flushCompletions({
         adapter: getAlarmAdapter(),
-        upload: uploadToSupabase,
+        saveMiss: recordMiss,
+      upload: uploadToSupabase,
         userId: () => DEBUG_USER_ID,
         log: (event, fields) => console.info(event, JSON.stringify(fields ?? {})),
       }),

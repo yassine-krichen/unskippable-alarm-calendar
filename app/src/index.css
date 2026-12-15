@@ -249,6 +249,14 @@
  * page 3.7:1 or more and against the chip fill 3.3:1 or more. Ramadan also washes each of its days with --hol-stretch.
  */
 :root {
+  --sky-sun: oklch(0.79 0.17 75);
+  --sky-moon: oklch(0.72 0.05 260);
+  --sky-cloud: oklch(0.82 0.015 250);
+  --sky-cloud-dark: oklch(0.66 0.03 255);
+  --sky-water: oklch(0.62 0.14 245);
+}
+
+:root {
   --hol-public-accent: oklch(0.62 0.13 75);
   --hol-public-soft: oklch(0.965 0.04 85);
   --hol-public-ink: oklch(0.38 0.08 70);

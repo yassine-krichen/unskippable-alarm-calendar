@@ -237,3 +237,28 @@ describe('sound on the alarm view', () => {
     expect(without.rings[0]?.soundId).toBeNull();
   });
 });
+
+describe('"I can\'t do it"', () => {
+  const at = new Date(START + MINUTE).toISOString();
+
+  function ringing() {
+    const harness = createHarness();
+    harness.push([makeEvent({ start_at: at })], [], SETTINGS);
+    harness.wakeAt(MINUTE);
+    return harness;
+  }
+
+  it('ends the alarm, queues the reason and is not reported as a Done', () => {
+    const harness = ringing();
+    const id = harness.rings[0]!.occurrenceId;
+    expect(harness.scheduler.skip(id, 'work', '  late shift ')).toBe(true);
+    expect(harness.scheduler.getAlarm(id)).toBeNull();
+    expect(harness.cache.pendingCompletions).toMatchObject([{ status: 'not_done', reason: 'work', note: 'late shift' }]);
+    expect(harness.scheduler.skip(id, 'work', null)).toBe(false);
+  });
+
+  it('refuses a reason the app does not know', () => {
+    const harness = ringing();
+    expect(harness.scheduler.skip(harness.rings[0]!.occurrenceId, 'nonsense', null)).toBe(false);
+  });
+});

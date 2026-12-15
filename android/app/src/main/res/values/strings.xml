@@ -4,4 +4,6 @@
     <string name="title_activity_main">Alarm Calendar</string>
     <string name="package_name">com.yassine.alarmcalendar</string>
     <string name="custom_url_scheme">com.yassine.alarmcalendar</string>
+    <string name="widget_weather_label">Weather</string>
+    <string name="widget_weather_description">What to wear today, and whether to take an umbrella</string>
 </resources>

@@ -373,4 +373,34 @@ class EngineRuntimeTest {
         rig.restart()
         assertNull(rig.runtime.nextTriggerAt())
     }
+
+    // --- "I can't do it" -----------------------------------------------------------------------------------
+
+    @Test
+    fun skippingEndsTheAlarmAndQueuesTheReasonAcrossARestart() {
+        val rig = Rig()
+        push(rig, listOf(Fixtures.occurrence(EVENT_A, 60)))
+        rig.advanceTo(baseMs + 60_000)
+        val id = ringingIds(rig).single()
+        assertTrue(rig.runtime.skip(id, "other", "  visitors  "))
+        assertTrue(ringingIds(rig).isEmpty())
+        rig.restart()
+        val miss = rig.runtime.peekCompletions().single()
+        assertEquals("not_done", miss.status)
+        assertEquals("other", miss.reason)
+        assertEquals("visitors", miss.note)
+        // Not a Done: the app must not treat the session as completed.
+        assertTrue(rig.runtime.pendingDoneOccurrenceIds().isEmpty())
+        assertFalse(rig.runtime.skip(id, "work", null))
+        // The same list pushed again does not bring it back.
+        push(rig, listOf(Fixtures.occurrence(EVENT_A, 60)))
+        rig.runtime.evaluate()
+        assertTrue(ringingIds(rig).isEmpty())
+    }
+
+    @Test
+    fun checklistItemsAreReadLikeTheAppReadsThem() {
+        val items = com.yassine.alarmcalendar.alarm.ChecklistRequest.itemsOf("warm up first\n- pull-ups 6-10\n[ ] pushups\nrest - 2 min")
+        assertEquals(listOf("pull-ups 6-10", "pushups"), items)
+    }
 }

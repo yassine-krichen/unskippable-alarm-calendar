@@ -33,7 +33,7 @@ import {
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
-import { Textarea } from '@/components/ui/textarea';
+import { ChecklistEditor } from '@/features/checklists/checklist-editor';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import type { Occurrence } from '@/features/calendar/calendar-events';
 import { EventRank } from '@/features/habits/event-rank';
@@ -550,8 +550,7 @@ export function EventFormView({ target, settings, onDone }: EventFormViewProps) 
             control={form.control}
             render={({ field, fieldState }) => (
               <Field data-invalid={fieldState.invalid}>
-                <FieldLabel htmlFor="event-notes">Notes (optional)</FieldLabel>
-                <Textarea {...field} id="event-notes" rows={3} aria-invalid={fieldState.invalid} />
+                <ChecklistEditor value={field.value} onChange={field.onChange} notesId="event-notes" />
                 {fieldState.invalid ? <FieldError errors={[fieldState.error]} /> : null}
               </Field>
             )}

@@ -1,6 +1,6 @@
 import { createClient } from '@supabase/supabase-js';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import type { CompletionRow, DesktopSession } from '@alarm-calendar/core';
+import type { DesktopSession, EngineRecord, MissRecord } from '@alarm-calendar/core';
 
 import type { CompletionSink, UpsertOutcome } from './completion-flusher';
 
@@ -14,6 +14,10 @@ export function classifyUpsertFailure(status: number, message: string, code = ''
   const reason = `${status} ${code} ${message}`.replace(/\s+/g, ' ');
   if (status === 409 || PERMANENT_CODES.has(code)) return { kind: 'rejected', reason };
   return { kind: 'transient', reason };
+}
+
+function missRowOf({ id, user_id, event_id, occurrence_at, reason, note, done_at }: MissRecord) {
+  return { id, user_id, event_id, occurrence_at, reason, note, created_at: done_at };
 }
 
 /**
@@ -34,7 +38,7 @@ export class SupabaseCompletionSink implements CompletionSink {
     this.client = null;
   }
 
-  async upsert(session: DesktopSession, row: CompletionRow): Promise<UpsertOutcome> {
+  async upsert(session: DesktopSession, row: EngineRecord): Promise<UpsertOutcome> {
     this.accessToken = session.accessToken;
     const key = `${session.url}|${session.publishableKey}`;
     if (this.client === null || this.clientKey !== key) {
@@ -44,10 +48,13 @@ export class SupabaseCompletionSink implements CompletionSink {
       this.clientKey = key;
     }
     try {
-      const { error, status } = await this.client
-        .from('completions')
-        // First completion wins (decisions.md): ON CONFLICT DO NOTHING. A duplicate is a success.
-        .upsert(row, { onConflict: 'event_id,occurrence_at', ignoreDuplicates: true });
+      const { error, status } =
+        row.status === 'not_done'
+          ? await this.client.from('misses').upsert(missRowOf(row), { onConflict: 'event_id,occurrence_at' })
+          : await this.client
+              .from('completions')
+              // First completion wins (decisions.md): ON CONFLICT DO NOTHING. A duplicate is a success.
+              .upsert(row, { onConflict: 'event_id,occurrence_at', ignoreDuplicates: true });
       if (error === null) return { kind: 'ok' };
       return classifyUpsertFailure(status, error.message, error.code);
     } catch (error) {

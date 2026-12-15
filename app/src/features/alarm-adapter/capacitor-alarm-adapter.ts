@@ -1,6 +1,6 @@
 import type {
   AlarmAdapter,
-  CompletionRow,
+  EngineRecord,
   PermissionStatus,
   ScheduleDropped,
   SchedulePayload,
@@ -29,7 +29,7 @@ export class CapacitorAlarmAdapter implements AlarmAdapter {
     }
   }
 
-  async peekCompletions(): Promise<CompletionRow[]> {
+  async peekCompletions(): Promise<EngineRecord[]> {
     return (await this.engine.peekCompletions()).completions;
   }
 

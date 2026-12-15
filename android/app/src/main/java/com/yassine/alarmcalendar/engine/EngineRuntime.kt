@@ -99,6 +99,7 @@ class EngineRuntime(
 
     fun done(occurrenceId: String): Boolean = mutate { core.done(occurrenceId, it) }
     fun snooze(occurrenceId: String): Boolean = mutate { core.snooze(occurrenceId, it) }
+    fun skip(occurrenceId: String, reason: String, note: String?): Boolean = mutate { core.skip(occurrenceId, reason, note, it) }
     fun later(occurrenceId: String, minutes: Int): Boolean = mutate { core.later(occurrenceId, minutes, it) }
     fun cantNow(occurrenceId: String, shown: String): Boolean = mutate { core.cantNow(occurrenceId, shown, it) }
     fun windowClosed(occurrenceId: String): Boolean = mutate { core.windowClosed(occurrenceId, it) }

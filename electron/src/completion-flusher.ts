@@ -1,4 +1,4 @@
-import type { CompletionRow, DesktopSession } from '@alarm-calendar/core';
+import type { DesktopSession, EngineRecord } from '@alarm-calendar/core';
 
 import { makeOccurrenceId } from './alarm-ipc';
 import type { CacheData } from './cache';
@@ -27,7 +27,7 @@ export type UpsertOutcome =
 
 export interface CompletionSink {
   /** First completion wins: a row for an occurrence the server already has counts as success. */
-  upsert(session: DesktopSession, row: CompletionRow): Promise<UpsertOutcome>;
+  upsert(session: DesktopSession, row: EngineRecord): Promise<UpsertOutcome>;
   /** Forget the token and any client built from it (sign-out). */
   clear(): void;
 }
@@ -38,7 +38,7 @@ export interface CompletionFlusherDeps {
   sink: CompletionSink;
   now(): Date;
   /** The server now has this completion; the scheduler records it as known. */
-  onFlushed(row: CompletionRow): void;
+  onFlushed(row: EngineRecord): void;
   log(event: string, fields?: Record<string, unknown>): void;
 }
 
@@ -122,6 +122,8 @@ export class CompletionFlusher {
       const outcome = await this.deps.sink.upsert(session, row);
       if (outcome.kind === 'transient') {
         this.deps.log('completions.flush_deferred', { reason: outcome.reason });
+        // A "didn't do it" must not hold up the Dones behind it (its table may not exist yet).
+        if (row.status === 'not_done') continue;
         return;
       }
       if (outcome.kind === 'rejected') {

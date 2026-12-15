@@ -1,4 +1,6 @@
 export * from './types';
+export * from './checklist';
+export * from './misses';
 export * from './recurrence';
 export * from './prayer-times';
 export * from './occurrences';

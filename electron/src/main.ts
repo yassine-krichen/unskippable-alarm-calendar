@@ -40,7 +40,7 @@ import {
   parseSessionPayload,
   upgradeLegacyPayload,
 } from './desktop-payloads';
-import { parseCantNowRequest, parseLaterRequest } from './later-request';
+import { parseCantNowRequest, parseLaterRequest, parseSkipRequest } from './later-request';
 import { createLogger } from './logger';
 import { MainWindow } from './main-window';
 import { AlarmScheduler, realTimers } from './scheduler';
@@ -328,6 +328,19 @@ function registerAlarmIpc(
     if (occurrenceId === null) return { ok: false };
     const ok = scheduler.cantNow(occurrenceId, request.shown);
     if (ok) alarmWindows.close(occurrenceId);
+    return { ok };
+  });
+
+  ipcMain.handle(ALARM_CHANNELS.skip, (event, payload: unknown): ActionResult => {
+    const request = parseSkipRequest(payload);
+    if (request === null) return { ok: false };
+    const occurrenceId = authorize(event, request.occurrenceId);
+    if (occurrenceId === null) return { ok: false };
+    const ok = scheduler.skip(occurrenceId, request.reason, request.note);
+    if (ok) {
+      alarmWindows.close(occurrenceId);
+      void flusher.flush();
+    }
     return { ok };
   });
 

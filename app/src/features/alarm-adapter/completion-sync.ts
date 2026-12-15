@@ -2,6 +2,7 @@ import type { CompletionRow } from '@alarm-calendar/core';
 
 import { useAuthStore } from '@/features/auth/auth-store';
 import { loadRecentCompletions } from '@/features/completions/completions-store';
+import { recordMiss } from '@/features/misses/misses-store';
 import { subscribeAppResume } from '@/lib/app-resume';
 import { supabase } from '@/lib/supabase';
 
@@ -39,6 +40,7 @@ export function startCompletionSync(deps: Partial<CompletionSyncDeps> = {}): () 
   const full: CompletionSyncDeps = {
     adapter: getAlarmAdapter(),
     upload: uploadToSupabase,
+    saveMiss: recordMiss,
     userId: signedInUserId,
     onUploaded: () => void loadRecentCompletions(),
     onRejected: reportCompletionProblem,

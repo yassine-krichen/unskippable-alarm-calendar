@@ -12,6 +12,7 @@ import { dirname, join } from 'node:path';
 import type {
   AlarmSettings,
   CompletionRow,
+  EngineRecord,
   EventKind,
   EventRow,
   ModeConfig,
@@ -110,7 +111,7 @@ export interface CacheData {
    */
   handledThrough: Record<string, string>;
   /** Completions made on this device that are not yet upserted to Supabase. */
-  pendingCompletions: CompletionRow[];
+  pendingCompletions: EngineRecord[];
   /**
    * Occurrence ids (`<eventId>@<ISO>`) already completed according to the last
    * sync, on this or any other device. An occurrence in here never rings on

@@ -1,4 +1,5 @@
 import type { Settings } from '@alarm-calendar/core';
+import { ChevronDownIcon, HistoryIcon } from 'lucide-react';
 import { useState } from 'react';
 import { Navigate } from 'react-router';
 
@@ -6,6 +7,11 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { NewAlarmFab } from '@/features/app-shell/new-alarm-fab';
+import { TodayChecklists } from '@/features/checklists/today-checklists';
+import { AlarmGlyph } from '@/features/events/alarm-glyph';
+import { EarlierList, pastOccurrences } from '@/features/misses/earlier-list';
+import { WeatherCard } from '@/features/weather/weather-card';
+import { useForecast } from '@/features/weather/weather-store';
 import { PageHeader } from '@/features/app-shell/page-header';
 import { AgendaView } from '@/features/calendar/agenda-view';
 import { AGENDA_DAYS } from '@/features/calendar/calendar-range';
@@ -50,6 +56,8 @@ function TodayScreen({ settings }: { settings: Settings }) {
   const today = zonedDate(now, tz);
   const data = useCalendarData('agenda', today, settings);
   const next = findNextOccurrence(data.allOccurrences, now);
+  const { forecast } = useForecast(settings);
+  const todays = data.allOccurrences.filter((item) => item.day === today);
   const loading = eventsStatus === 'idle' || eventsStatus === 'loading';
 
   function openAlarm(eventId: string, key: string): void {
@@ -92,7 +100,10 @@ function TodayScreen({ settings }: { settings: Settings }) {
                 <span className="text-4xl font-semibold tracking-tight tabular-nums">{formatTimeInZone(next.start, tz)}</span>
                 <span className="flex min-w-0 flex-1 flex-col">
                   <span className="text-xs text-muted-foreground">Next alarm</span>
-                  <span className="truncate text-base font-medium">{next.title}</span>
+                  <span className="flex min-w-0 items-center gap-1.5 text-base font-medium">
+                    <AlarmGlyph event={events.find((event) => event.id === next.eventId)} title={next.title} className="size-4" />
+                    <span className="truncate">{next.title}</span>
+                  </span>
                   <span className="text-sm text-muted-foreground tabular-nums">
                     {next.day === today ? 'Today' : formatDay(next.day)}, {formatCountdown(next.start.getTime() - now.getTime())}
                   </span>
@@ -112,8 +123,24 @@ function TodayScreen({ settings }: { settings: Settings }) {
             </p>
           ) : null}
 
+          <WeatherCard settings={settings} day={today} className="mx-4 mb-3" />
+
+          <TodayChecklists day={today} tz={tz} now={now} events={events} occurrences={todays} />
+
+          {pastOccurrences(todays, now).length > 0 ? (
+            <details className="group px-4 pb-1">
+              <summary className="flex min-h-11 cursor-pointer items-center gap-2 text-sm font-medium">
+                <HistoryIcon aria-hidden="true" className="size-4" />
+                Earlier today
+                <ChevronDownIcon aria-hidden="true" className="ml-auto size-4 text-muted-foreground group-open:rotate-180" />
+              </summary>
+              <EarlierList occurrences={pastOccurrences(todays, now)} today={today} tz={tz} />
+            </details>
+          ) : null}
+
           <div className="min-h-0 flex-1">
             <AgendaView
+              forecast={forecast?.days}
               start={today}
               days={AGENDA_DAYS}
               today={today}

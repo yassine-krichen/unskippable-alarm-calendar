@@ -1,11 +1,13 @@
 import type { CalendarHoliday, EventRow, ModeRow, StretchDay } from '@alarm-calendar/core';
-import { BellOffIcon, CalendarPlusIcon, EyeOffIcon, MoonStarIcon, PauseIcon } from 'lucide-react';
+import { BellOffIcon, CalendarPlusIcon, EyeOffIcon, PauseIcon } from 'lucide-react';
 import { useMemo } from 'react';
 
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { CategoryIcon } from '@/features/events/category-icon';
+import { AlarmGlyph } from '@/features/events/alarm-glyph';
 import { describeRepeat } from '@/features/events/repeat-presets';
+import { DayWeather } from '@/features/weather/day-weather';
+import type { DayForecast } from '@/features/weather/forecast';
 import { NOTE_CLASS } from '@/features/holidays/holiday-events';
 import { HolidayIcon } from '@/features/holidays/holiday-icon';
 import { addDays, formatDay, formatTimeInZone } from '@/lib/zoned-time';
@@ -32,6 +34,8 @@ interface AgendaViewProps {
   /** An alarm was tapped; `key` is the occurrence's key. */
   onEdit: (eventId: string, key: string) => void;
   onCreate: () => void;
+  /** The forecast; the days it covers get a weather line in their header. */
+  forecast?: readonly DayForecast[];
 }
 
 /** A plain list of what rings next, with today first and cheat days called out. */
@@ -49,7 +53,9 @@ export function AgendaView({
   stretchDays,
   onEdit,
   onCreate,
+  forecast = [],
 }: AgendaViewProps) {
+  const weatherByDay = new Map(forecast.map((item) => [item.day, item]));
   const eventsById = useMemo(() => new Map(events.map((event) => [event.id, event])), [events]);
   const groups = useMemo(() => groupByDay(occurrences), [occurrences]);
   const groupsByDay = useMemo(() => new Map(groups.map((group) => [group.day, group])), [groups]);
@@ -104,6 +110,7 @@ export function AgendaView({
                   {stretch.name}, day {stretch.dayNumber} of {stretch.totalDays}
                 </span>
               ) : null}
+              {weatherByDay.has(day) ? <DayWeather day={weatherByDay.get(day)!} /> : null}
             </div>
             {dayHolidays.length > 0 ? (
               <ul className="flex flex-wrap gap-1.5 px-2" aria-label="Holidays">
@@ -135,17 +142,12 @@ export function AgendaView({
                         <span className="w-12 shrink-0 text-sm tabular-nums">
                           {formatTimeInZone(occurrence.start, tz)}
                         </span>
-                        {occurrence.kind === 'prayer' ? (
-                          <MoonStarIcon aria-label="Prayer" className="size-3.5 shrink-0" />
-                        ) : occurrence.category !== null ? (
-                          <CategoryIcon category={occurrence.category} className="size-3.5" />
-                        ) : (
-                          <span
-                            aria-hidden="true"
-                            className="size-2.5 shrink-0 rounded-full bg-primary"
-                            style={occurrence.color ? { backgroundColor: occurrence.color } : undefined}
-                          />
-                        )}
+                        <span
+                          className="flex size-7 shrink-0 items-center justify-center rounded-full bg-muted"
+                          style={occurrence.color ? { boxShadow: `inset 0 0 0 1.5px ${occurrence.color}` } : undefined}
+                        >
+                          <AlarmGlyph event={event} title={occurrence.title} className="size-3.5" />
+                        </span>
                         <span
                           className={`min-w-0 flex-1 truncate ${occurrence.silenced || occurrence.paused ? 'text-muted-foreground' : ''} ${occurrence.paused ? 'line-through' : ''}`}
                         >

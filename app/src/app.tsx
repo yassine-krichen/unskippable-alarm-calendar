@@ -19,6 +19,7 @@ import { resetCatchUps } from '@/features/exams/catch-up-sync';
 import { resetExams } from '@/features/exams/exams-store';
 import { ExamsPage } from '@/features/exams/exams-page';
 import { StatsPage } from '@/features/habits/stats-page';
+import { resetMisses } from '@/features/misses/misses-store';
 import { resetModes } from '@/features/modes/modes-store';
 import { ModesPage } from '@/features/modes/modes-page';
 import { PermissionDialog, usePermissionChecks } from '@/features/permissions/permission-dialog';
@@ -40,6 +41,7 @@ function resetAppData(): void {
   useEventsStore.setState({ events: [], status: 'idle', error: null });
   usePassesStore.setState({ wallet: null, walletBeforeSync: null, cheatDays: [] });
   resetHabitCompletions();
+  resetMisses();
   resetExams();
   resetModes();
   resetCatchUps();

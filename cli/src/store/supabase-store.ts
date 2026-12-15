@@ -1,3 +1,4 @@
+import { withoutMissed } from '@alarm-calendar/core';
 import type {
   CompletionRow,
   EventRow,
@@ -323,8 +324,8 @@ export class SupabaseStore implements Store {
     return data;
   }
 
-  listCompletions(sinceIso: string): Promise<{ rows: CompletionRow[]; complete: boolean }> {
-    return this.pages<CompletionRow>((from, to) =>
+  async listCompletions(sinceIso: string): Promise<{ rows: CompletionRow[]; complete: boolean }> {
+    const completions = await this.pages<CompletionRow>((from, to) =>
       this.client
         .from('completions')
         .select(COMPLETION_COLUMNS)
@@ -334,6 +335,15 @@ export class SupabaseStore implements Store {
         .range(from, to)
         .overrideTypes<CompletionRow[], { merge: false }>()
     );
+    // A Done later marked "didn't do it" in the app does not count. Best effort: before the misses migration
+    // there is no table, and then there are no misses either.
+    const { data: misses } = await this.client
+      .from('misses')
+      .select('event_id, occurrence_at, created_at')
+      .gte('occurrence_at', sinceIso)
+      .limit(1000)
+      .overrideTypes<Array<{ event_id: string; occurrence_at: string; created_at: string }>, { merge: false }>();
+    return { ...completions, rows: withoutMissed(completions.rows, misses ?? []) };
   }
 
   async insertCompletion(input: { event_id: string; occurrence_at: string; done_at: string }): Promise<CompletionRow> {

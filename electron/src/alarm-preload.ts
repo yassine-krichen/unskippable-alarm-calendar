@@ -17,6 +17,8 @@ const alarmApi: AlarmApi = {
     ipcRenderer.invoke(ALARM_CHANNELS.later, { occurrenceId, minutes }) as Promise<ActionResult>,
   cantNow: (occurrenceId, shown) =>
     ipcRenderer.invoke(ALARM_CHANNELS.cantNow, { occurrenceId, shown }) as Promise<ActionResult>,
+  skip: (occurrenceId, reason, note) =>
+    ipcRenderer.invoke(ALARM_CHANNELS.skip, { occurrenceId, reason, note }) as Promise<ActionResult>,
   readCustomSound: (occurrenceId) =>
     ipcRenderer.invoke(ALARM_CHANNELS.customSound, occurrenceId) as Promise<CustomSoundData | null>,
 };
