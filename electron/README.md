@@ -137,15 +137,15 @@ opened in main, the file is checked by size (5 MB), extension and content (mp3, 
 to `<userData>/custom-sound/prayer-sound.<ext>` with a small metadata file. Renderers never name a path.
 The main window can ask for the file's info, choose, clear and read it (`desktop:*-custom-sound`
 channels, trusted sender only); an alarm window can read it only while it is ringing an occurrence
-(`alarm:custom-sound`) and plays it from a blob. A missing or undecodable file falls back to the bundled
-bell. Removing it in Settings deletes the copy.
+(`alarm:custom-sound`) and plays it from a blob. A missing or undecodable file falls back to the default
+bundled sound. Removing it in Settings deletes the copy.
 
 ## Sounds and icons
 
-`pnpm --filter @alarm-calendar/electron generate-assets` writes the three alarm sounds
-(`app/public/sounds/{bell,chime,pulse}.wav`, synthesised, no third-party audio), `assets/tray.png`
-and the multi-size `assets/icon.ico`. Output is committed. The Settings sound picker maps its three
-ids to those files in `app/src/features/alarm/alarm-sounds.ts`.
+`node scripts/generate-sounds.mjs` (repository root) writes the alarm sounds to `app/public/sounds/` (four gentle
+melodies and the three older loud tones, synthesised, no third-party audio). Their ids are in
+`packages/core/src/alarm-sound.ts`. `pnpm --filter @alarm-calendar/electron generate-assets` writes `assets/tray.png`
+and the multi-size `assets/icon.ico`. Output is committed.
 
 ## Packaging
 
