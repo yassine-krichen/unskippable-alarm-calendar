@@ -36,6 +36,7 @@ A plan is one JSON file. `alarm-cal schema plan` (or `cli/plan.schema.json` in t
 | `maxSnoozes` | 0 to 10 (0 hides the snooze button). Default 3. |
 | `snoozeMinutes` | 1 to 120. Default 5. |
 | `passable` | Default `true`. `false` for medication: no pass and no mode can silence it. |
+| `minVersion` | The smallest version that still counts on a bad day, like `"10 minutes"`; it scores half. Omit to keep what the alarm has. |
 | `color` | `red`, `orange`, `yellow`, `green`, `blue`, `violet`, `pink`, or `null`. |
 | `showInCalendar` | `false` keeps it off the calendar; it still rings and counts in habits. Default `true`. |
 | `enabled` | `false` keeps the alarm switched off (and switches it off if it exists). Default `true`. |

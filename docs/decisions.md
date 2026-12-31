@@ -930,3 +930,29 @@ mirror (step 10) and the app code must follow these.
   left now counts as untouched. The command line had the same fault.
 - **An alarm made by a to-do cannot be edited on its own** from the command line or a chat app, because the next change to the to-do
   would overwrite it.
+
+## 2026-12-31: v0.4, phase 4, honest tracking and goals
+
+- **How much was done is never asked on the alarm screen.** Done there means all of it, the smallest version is one button, and
+  the rest is said in the evening review, on Today under "Earlier today", or by opening the alarm.
+- **A checklist only suggests.** Ticked items are rounded to a quarter, never to "all" while one is open. The suggested step is
+  outlined and nothing is recorded until it is tapped.
+- **The smallest version counts as 50 percent.** One number for all habits, so nobody has to weigh their own shortcuts.
+- **A partial completion scores by its share and keeps the streak.** Only a miss breaks a streak.
+- **An alarm that was moved keeps its history.** Scores matched a Done by its exact time, so changing 08:00 to 09:00 turned every
+  past Done into a miss. A Done now also counts for the ring of the same day, for alarms that ring at most once a day. One shared
+  scoring vector changed with it (a Done an hour off after the clocks changed).
+- **A correction replaces the record.** Not done to done writes the completion first and then removes the miss, so a lost
+  connection in between leaves the miss. A prayer is corrected with "on time", "late" or "made up", because that is what scores it.
+- **The review reaches back seven days**, as long as checklist ticks are kept on the device.
+- **The evening reminder is an ordinary soft alarm** with the key `app/evening-review`, off the calendar and out of the habits. It
+  needs no new notification path and rings on every device.
+- **The stats start hides nothing.** Scores, streaks, ranks and suggestions count from it; the reviews show older days as before.
+- **A goal is a number, a target and a day.** "Done or not" is a target of 1. Falling behind means more than a tenth less progress
+  than time passed. The app says so when there are more than four, and does not forbid it.
+- **Time per goal is the length of the blocks**, a partial one by its share, and the length of to-dos ticked off (30 minutes when
+  none was given). Nothing measures real time, and the screens do not claim it.
+- **Suggestions are three rules.** At least half missed in each of the last three weeks, then: never done, let it go; missed mostly
+  for a reason of time (work, asleep, out), another hour; anything else, half the length. Alarms that must always ring are only
+  ever suggested another time. An answered suggestion stays away for three weeks.
+- **Weeks older than four are read from the database when opened**, so the everyday load stays small.

@@ -1,6 +1,6 @@
 ---
 name: alarm-calendar
-description: Read and change the owner's unskippable alarm calendar through the `alarm-cal` CLI. Use whenever the owner wants alarms, routines, workouts, medication, study blocks, exams or birthdays set up, changed, paused or removed in the calendar; wants a document of theirs (a workout plan, a medication schedule, a study timetable, a syllabus) turned into alarms; wants something on their to-do or shopping list, or their day planned; wants to disable or lower something on sick days, holidays, exam weeks or Ramadan; or asks what rings when, what is scheduled, or how their habits are doing. Also use to undo a calendar change.
+description: Read and change the owner's unskippable alarm calendar through the `alarm-cal` CLI. Use whenever the owner wants alarms, routines, workouts, medication, study blocks, exams or birthdays set up, changed, paused or removed in the calendar; wants a document of theirs (a workout plan, a medication schedule, a study timetable, a syllabus) turned into alarms; wants something on their to-do or shopping list, or their day planned; sets or moves a goal; wants to disable or lower something on sick days, holidays, exam weeks or Ramadan; or asks what rings when, what is scheduled, how their habits are doing, or how the week went. Also use to undo a calendar change.
 ---
 
 # Alarm calendar
@@ -44,6 +44,8 @@ Applying is idempotent: the same plan twice changes nothing the second time. Re-
 - **Several exams at once:** write them to a JSON file and run `alarm-cal exams timetable exams.json`, show the owner what it says, then run it again with `--apply`. It adds every exam with its revision and puts Exam mode on from a week before the first (`leadInDays`) through the last.
 - **To-dos are not alarms.** Something to do once, or to buy, is `alarm-cal tasks add "Parcel tomorrow 14:30"` (`--list buy` for shopping). With a time it rings by itself; do not make an alarm for it as well, and change the task, not its alarm.
 - **Planning a day:** `alarm-cal day plan` shows where the open to-dos fit around prayers and alarms. Show it, then `--apply` when the owner agrees. Give to-dos a `--duration` first, or each counts as 30 minutes.
+- **Goals are few and measurable.** `alarm-cal goals add "Run 10 km" --by 2027-04-01 --target 10 --unit km`, then `goals link <id> --alarms workout/run` so the time spent counts towards it. Say how far it is with `goals update <id> --current 6`, only with a number the owner gave.
+- **A smallest version for bad days:** `--min-version "10 minutes"` (`minVersion` in a plan) puts a button on the alarm that counts as half instead of a miss. Offer it for habits that keep failing.
 - **Birthdays and anniversaries** follow the app's template: two yearly alarms, a prep alarm 7 days before titled `Prep for <Name>'s birthday` (gift ideas in the notes) and a wish alarm on the day titled `Wish <Name> a happy birthday`, both at 09:00 unless told otherwise. See `references/birthdays.plan.json`. Pairs made by the CLI are two plain yearly alarms; the app cannot edit them together as it does its own template pairs, so mention that and manage both from the plan.
 - **Never touch secrets.** Do not read `app/.env`, and never ask for or use a Supabase secret or service-role key. The CLI uses the publishable key and the owner's own sign-in.
 - **No hype in alarm text.** Titles say what to do; notes carry the details from the document.
@@ -63,6 +65,7 @@ Modes change how alarms behave without editing them. Each mode has a default (Si
 
 - What rings when: `alarm-cal occurrences --from 2026-11-09 --to 2026-11-15 --json` (paused, shifted and cheat-day effects are marked per ring).
 - How habits are going: `alarm-cal stats --json`. Passes: `alarm-cal passes --json`.
+- How the week went and why: `alarm-cal review week --json` (add `--week 2027-01-11` for an earlier one). It has the reasons for each miss, minutes per goal and rule-based suggestions. Talk it through; change an alarm only when the owner agrees.
 - How the prayers went: `alarm-cal prayers --date 2026-11-09 --json`; what can still be made up: `alarm-cal qada list --json`.
 - What changed recently: `alarm-cal history`; revert with `alarm-cal undo` (or `--steps 3`).
 

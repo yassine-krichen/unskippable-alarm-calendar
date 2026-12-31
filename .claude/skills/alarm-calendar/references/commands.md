@@ -19,6 +19,8 @@ Add `--json` to any command for one JSON document (errors too). Without it you g
 | `events list [--all] [--key-prefix workout/]` | Alarms with key, schedule, next ring. `--all` includes switched-off ones. |
 | `events get <id\|key>` | One alarm in full, its `spec` (plan vocabulary) and its mode rules. |
 | `occurrences [--from D] [--to D] [--key-prefix P] [--include-prayers]` | Every ring in a range (default: next 7 days) with `paused`, `shifted`, `silenced_by_cheat_day` and the mode segments. A date `--to` includes the whole day. |
+| `goals list [--all]` | Goals, how far each one is, whether it keeps up, what is linked. |
+| `review week [--week D]` | One week: done, partly, missed and why, minutes per goal, to-dos, suggestions. |
 | `tasks list [--list todo\|buy] [--done]` | To-dos and things to buy: late first, then by day, then without a day. |
 | `modes list` | Modes, their rules per alarm, running and planned activations, what is in effect now. |
 | `exams list [--all]` | Exams and their upcoming revision sessions. |
@@ -37,6 +39,10 @@ Add `--json` to any command for one JSON document (errors too). Without it you g
 | `events update <ref> [same flags]` | Changes only the flags given. `--ends none`, `--notes ""`, `--color none` clear a field. `--key` assigns or renames the key. |
 | `events disable <ref...>` / `--key-prefix P` | Switches alarms off (soft delete). |
 | `events enable <ref...>` / `--key-prefix P` | Switches them back on. |
+| `goals add "<title>" --by D [--target N] [--current N] [--unit km] [--notes T]` | Sets a goal. The target is the number that means it is reached; 1 for something simply done. |
+| `goals update <id> [same flags] [--title T]` | Changes a goal, or says how far it is with `--current`. |
+| `goals link <id> [--alarms ref,ref] [--tasks id,id]`, `goals unlink [--alarms ...] [--tasks ...]` | What a goal's time is counted from. |
+| `goals remove <id>` | Deletes a goal (soft); what was linked to it stays. |
 | `tasks add "<text>" [--list buy] [--day D] [--time HH:mm] [--duration 45m] [--deadline "D HH:mm"] [--level L] [--exact]` | Adds a to-do. The text may hold the day, time and length. With a time it rings. |
 | `tasks update <id> [same flags] [--title T]` | Changes only the flags given; `none` clears a field. Its alarm follows. |
 | `tasks done\|reopen\|remove <id...>` | Ticks, unticks, deletes (soft). |

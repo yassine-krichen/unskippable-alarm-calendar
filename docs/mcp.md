@@ -57,6 +57,8 @@ Leave the OAuth fields empty. Press Connect, sign in with your email and the cod
 | `list_alarms`, `get_alarm` | Alarms and one-off events with their next ring |
 | `list_occurrences` | What rings in a range, with what modes and cheat days do to it |
 | `get_habit_stats` | Scores, ranks and streaks |
+| `get_weekly_review` | One week: done, partly, missed and why, time per goal, habits that keep failing |
+| `list_goals` | Goals, how far each is and what is linked to it |
 | `list_tasks` | To-dos and the shopping list |
 | `list_exams`, `list_modes` | Exams; modes, their rules and when they are on |
 | `list_changes` | What was changed through this connection |
@@ -68,6 +70,8 @@ Leave the OAuth fields empty. Press Connect, sign in with your email and the cod
 | `apply_alarm_plan` | A set of alarms as one plan, as in `alarm-cal plan`; always previewed |
 | `add_tasks`, `update_tasks`, `finish_tasks` | To-dos and things to buy; several are previewed |
 | `plan_day` | To-dos into the free time of a day; always previewed |
+| `add_goal`, `update_goal`, `remove_goal` | One goal; `update_goal` also says how far it is |
+| `link_to_goal` | Alarms and to-dos to a goal; several are previewed |
 | `add_exams` | A whole exam calendar with revision and Exam mode; always previewed |
 | `update_exam`, `remove_exam` | One exam with its alarms |
 | `switch_mode`, `plan_mode`, `cancel_planned_mode`, `set_mode_rule` | "I am sick today", a holiday, what one alarm does under a mode |

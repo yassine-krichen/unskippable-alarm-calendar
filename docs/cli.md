@@ -32,6 +32,7 @@ See `alarm-cal help` or `.claude/skills/alarm-calendar/references/commands.md`. 
 login | logout | whoami | config show|set|unset
 events list|get|add|update|disable|enable      occurrences      stats      passes
 tasks list|add|update|done|reopen|remove         day plan [day] [--apply]
+goals list|add|update|link|unlink|remove         review week [--week yyyy-MM-dd]
 prayers [--date D] [--days n]                   qada list | qada done <prayer> --date D
 modes list | modes rule set | modes switch | modes normal | modes range add|remove
 exams list|add|update|remove|timetable          settings get|set
@@ -92,6 +93,14 @@ Full field reference: `.claude/skills/alarm-calendar/references/plan-format.md`.
 `tasks add` reads a day, a time and a length from the text ("Parcel tomorrow 14:30 for 20m"), as quick add in the app does; flags win over the text, and `--exact` keeps the text as it is. A task with a time gets an alarm that the database keeps in step, so change the task and not that alarm (`events update` refuses and names the task). `tasks remove` is soft, like everything else.
 
 `day plan [yyyy-MM-dd]` puts to-dos into the free time of a day around prayers and alarms, nearest deadline first. It takes the to-dos meant for that day, late ones and those due by then, or the ones named with `--tasks`. `--from`, `--to` and `--break` set the hours. It shows the plan; `--apply` writes it as one change.
+
+## Goals and the weekly review
+
+`goals add "Run 10 km" --by 2027-04-01 --target 10 --unit km` sets one, `goals update <id> --current 6` says how far it is (at the target it is reached), and `goals link <id> --alarms workout/run --tasks 1a2b3c4d` makes time spent on those count towards it.
+
+`review week` reads one week in full: what was done, partly done and missed with the reasons, minutes per goal, to-dos ticked off, and a suggestion for each habit that failed three weeks in a row. `--json` is made for an agent to analyse. `--week` takes any day of the week meant.
+
+An alarm can have a smallest version that still counts, `--min-version "10 minutes"`: the alarm offers it as a button and it scores half. `settings set stats_start 2027-01-01` moves the day scores count from; `none` counts everything.
 
 ## An exam calendar in one go
 
