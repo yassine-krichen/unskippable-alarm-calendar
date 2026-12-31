@@ -1,0 +1,80 @@
+name: Checks
+
+# The checks of the brief, on every pull request and on pushes to feature branches. No secret is used: the builds get
+# made-up addresses and keys, and nothing is published.
+on:
+  pull_request:
+  push:
+    branches: ['feat/**']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  VITE_SUPABASE_URL: https://example.supabase.co
+  VITE_SUPABASE_PUBLISHABLE_KEY: sb_publishable_dummy
+
+jobs:
+  javascript:
+    name: Types, tests and builds
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm -r exec tsc --noEmit -p .
+      - run: pnpm test
+      - run: pnpm --filter app build
+      - run: pnpm --filter @alarm-calendar/cli build
+      - run: pnpm --filter @alarm-calendar/electron build
+
+  android:
+    name: Android unit tests and debug APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: pnpm
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter app exec vite build --mode android --outDir dist-android --emptyOutDir
+      - run: pnpm --filter app exec cap sync android
+      - run: bash gradlew :app:testDebugUnitTest :app:assembleDebug --console=plain
+        working-directory: android
+
+  database:
+    name: Migrations and row level security
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v5
+      - run: supabase/tests/run-local.sh
+        env:
+          PGHOST: localhost
+          PGUSER: postgres
+          PGPASSWORD: postgres
