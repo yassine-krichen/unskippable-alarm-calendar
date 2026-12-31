@@ -3,6 +3,7 @@ import {
   DEFAULT_MAX_SNOOZES,
   DEFAULT_SNOOZE_MINUTES,
   EVENT_COLORS,
+  MIN_VERSION_MAX,
   REPEAT_PRESETS,
   addDays,
   alarmLevelOf,
@@ -101,6 +102,13 @@ export const eventSpecShape = {
     .boolean()
     .optional()
     .describe('"Fine to skip": adds a one-tap Skip that needs no reason and does not hurt the score. Omit to keep what the alarm has; default false.'),
+  minVersion: z
+    .string()
+    .trim()
+    .max(MIN_VERSION_MAX)
+    .nullable()
+    .optional()
+    .describe('The smallest version that still counts on a bad day, like "10 minutes". The alarm offers it as a button and it counts as half. Omit to keep what the alarm has; null removes it.'),
   color: colorField.nullable().optional(),
   showInCalendar: z.boolean().optional().describe('False keeps it off the calendar; it still rings and counts in habits. Default true.'),
 };
@@ -234,6 +242,9 @@ export function resolveEventSpec(spec: EventSpec, context: ResolveContext): Reso
     // undo a level chosen in the app.
     alarmLevel: spec.level ?? existing?.alarm_level ?? null,
     skippable: spec.skippable ?? existing?.skippable ?? false,
+    minVersion: spec.minVersion === undefined ? (existing?.min_version ?? '') : (spec.minVersion ?? ''),
+    // Linked with `goals link`, never by a spec.
+    goalId: existing?.goal_id ?? null,
   };
 
   if (!repeating && spec.ends !== undefined && spec.ends !== null) {
@@ -267,10 +278,11 @@ export interface FriendlyEvent {
   showInCalendar: boolean;
   level: AlarmLevel;
   skippable: boolean;
+  minVersion: string | null;
 }
 
 /** The friendly view of a row, field for field the spec language; used to show what an update changes. */
-export function describeEventRow(row: Pick<EventRow, 'title' | 'notes' | 'start_at' | 'duration_min' | 'repeat_unit' | 'repeat_interval' | 'repeat_weekdays' | 'ends_at' | 'max_snoozes' | 'snooze_minutes' | 'passable' | 'color' | 'show_in_calendar' | 'alarm_level' | 'skippable' | 'kind' | 'exam_role'>, tz: string): FriendlyEvent {
+export function describeEventRow(row: Pick<EventRow, 'title' | 'notes' | 'start_at' | 'duration_min' | 'repeat_unit' | 'repeat_interval' | 'repeat_weekdays' | 'ends_at' | 'max_snoozes' | 'snooze_minutes' | 'passable' | 'color' | 'show_in_calendar' | 'alarm_level' | 'skippable' | 'min_version' | 'kind' | 'exam_role'>, tz: string): FriendlyEvent {
   const start = zonedParts(new Date(row.start_at), tz);
   const form = repeatFormFromRule({ unit: row.repeat_unit, interval: row.repeat_interval });
   const repeat: FriendlyEvent['repeat'] =
@@ -291,6 +303,7 @@ export function describeEventRow(row: Pick<EventRow, 'title' | 'notes' | 'start_
     showInCalendar: row.show_in_calendar ?? true,
     level: alarmLevelOf(row),
     skippable: row.skippable ?? false,
+    minVersion: row.min_version ?? null,
   };
 }
 
@@ -305,13 +318,13 @@ const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.str
 /** Field-level differences in friendly terms, in a stable order. */
 export function diffFriendly(from: FriendlyEvent, to: FriendlyEvent): FieldChange[] {
   const order: Array<keyof FriendlyEvent> = [
-    'title', 'notes', 'start', 'time', 'duration', 'repeat', 'days', 'ends', 'maxSnoozes', 'snoozeMinutes', 'passable', 'color', 'showInCalendar', 'level', 'skippable',
+    'title', 'notes', 'start', 'time', 'duration', 'repeat', 'days', 'ends', 'maxSnoozes', 'snoozeMinutes', 'passable', 'color', 'showInCalendar', 'level', 'skippable', 'minVersion',
   ];
   return order.filter((field) => !same(from[field], to[field])).map((field) => ({ field, from: from[field], to: to[field] }));
 }
 
 const COLUMN_FIELDS = [
-  'title', 'notes', 'duration_min', 'repeat_unit', 'repeat_interval', 'ends_at', 'max_snoozes', 'snooze_minutes', 'passable', 'color', 'show_in_calendar', 'alarm_level', 'skippable',
+  'title', 'notes', 'duration_min', 'repeat_unit', 'repeat_interval', 'ends_at', 'max_snoozes', 'snooze_minutes', 'passable', 'color', 'show_in_calendar', 'alarm_level', 'skippable', 'min_version',
 ] as const;
 
 /** What an optional column holds on a row from before its migration. */

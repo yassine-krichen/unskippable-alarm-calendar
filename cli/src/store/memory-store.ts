@@ -5,6 +5,8 @@ import type {
   EventWriteInput,
   ExamRow,
   ExamWriteInput,
+  GoalRow,
+  GoalWriteInput,
   MissRow,
   ModeActivationRow,
   ModeRow,
@@ -29,6 +31,7 @@ const randomUUID = (): string => globalThis.crypto.randomUUID();
 export class MemoryStore implements Store {
   readonly userId: string;
   tasks: TaskRow[] = [];
+  goals: GoalRow[] = [];
   events: EventRow[] = [];
   exams: ExamRow[] = [];
   modes: ModeRow[] = [];
@@ -134,6 +137,39 @@ export class MemoryStore implements Store {
     return structuredClone(row);
   }
 
+  async listGoals(): Promise<GoalRow[]> {
+    return structuredClone(this.goals);
+  }
+
+  async insertGoal(input: GoalWriteInput): Promise<GoalRow> {
+    this.writes += 1;
+    const row: GoalRow = {
+      title: '',
+      notes: null,
+      deadline: '',
+      target_value: 1,
+      current_value: 0,
+      unit: '',
+      done_at: null,
+      active: true,
+      ...input,
+      id: randomUUID(),
+      user_id: this.userId,
+      created_at: this.stamp(),
+      updated_at: this.stamp(),
+    };
+    this.goals.push(row);
+    return structuredClone(row);
+  }
+
+  async updateGoal(id: string, patch: GoalWriteInput): Promise<GoalRow> {
+    this.writes += 1;
+    const row = this.goals.find((goal) => goal.id === id);
+    if (row === undefined) throw new CliError('not_found', `No goal with id ${id}.`);
+    Object.assign(row, patch, { updated_at: this.stamp() });
+    return structuredClone(row);
+  }
+
   async listTasks(): Promise<TaskRow[]> {
     return structuredClone(this.tasks);
   }
@@ -152,6 +188,7 @@ export class MemoryStore implements Store {
         duration_min: null,
         deadline_at: null,
         done_at: null,
+        goal_id: null,
         active: true,
         ...input,
         id: randomUUID(),

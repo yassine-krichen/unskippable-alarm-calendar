@@ -182,6 +182,18 @@
             "description": "\"Fine to skip\": adds a one-tap Skip that needs no reason and does not hurt the score. Omit to keep what the alarm has; default false.",
             "type": "boolean"
           },
+          "minVersion": {
+            "description": "The smallest version that still counts on a bad day, like \"10 minutes\". The alarm offers it as a button and it counts as half. Omit to keep what the alarm has; null removes it.",
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "color": {
             "anyOf": [
               {

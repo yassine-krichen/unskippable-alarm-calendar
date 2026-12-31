@@ -259,6 +259,26 @@ describe('several changes', () => {
   });
 });
 
+describe('goals and the weekly review', () => {
+  it('sets a goal, links to it after a yes, and reads the week', async () => {
+    const client = await connect(supabase.token(ALICE));
+    const { goal } = await call(client, 'add_goal', { title: 'Read more', deadline: '2027-06-01', target: 5, unit: 'books' });
+    const { event } = await call(client, 'create_alarm', { title: 'Read', time: '20:00', repeat: 'daily', minVersion: '5 pages', key: 'read' });
+    expect((event as { spec: { minVersion: string } }).spec.minVersion).toBe('5 pages');
+    const { tasks } = await call(client, 'add_tasks', { tasks: [{ title: 'Pick a book' }] });
+    const id = (goal as { id: string }).id;
+    const preview = await call(client, 'link_to_goal', { goal: id, alarms: ['read'], tasks: [(tasks as Array<{ id: string }>)[0]?.id] });
+    expect(rowsOf('events', ALICE)[0]?.['goal_id'] ?? null).toBeNull();
+    await call(client, 'link_to_goal', preview['apply_with'] as Record<string, unknown>);
+    expect(rowsOf('events', ALICE)[0]?.['goal_id']).toBe(id);
+    expect(await call(client, 'update_goal', { goal: id, current: 2 })).toMatchObject({ goal: { amount: '2 of 5 books', percent: 40 } });
+    expect(await call(client, 'get_weekly_review')).toMatchObject({ in_progress: true });
+    const bob = await connect(supabase.token(BOB));
+    expect(await call(bob, 'list_goals')).toMatchObject({ count: 0 });
+    expect(await call(bob, 'update_goal', { goal: id, current: 5 })).toMatchObject({ failed: true });
+  });
+});
+
 describe('the tools', () => {
   it('say what they do: which read, which only add, which overwrite', async () => {
     const { tools } = await (await connect(supabase.token(ALICE))).listTools();

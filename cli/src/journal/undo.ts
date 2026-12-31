@@ -22,6 +22,9 @@ const EVENT_RESTORE_COLUMNS = [
   'show_in_calendar',
   'alarm_level',
   'skippable',
+  'min_version',
+  'goal_id',
+  'suggestion_snoozed_until',
   'agent_key',
 ] as const;
 
@@ -35,8 +38,11 @@ const TASK_RESTORE_COLUMNS = [
   'duration_min',
   'deadline_at',
   'done_at',
+  'goal_id',
   'active',
 ] as const;
+
+const GOAL_RESTORE_COLUMNS = ['title', 'notes', 'deadline', 'target_value', 'current_value', 'unit', 'done_at', 'active'] as const;
 
 const EXAM_RESTORE_COLUMNS = ['title', 'exam_at', 'difficulty', 'notes', 'active', 'agent_key'] as const;
 
@@ -74,6 +80,14 @@ async function revertOp(store: Store, op: JournalOp): Promise<string> {
       }
       await store.updateTask(op.id, pick(before, TASK_RESTORE_COLUMNS));
       return 'restored the task';
+    }
+    case 'goals': {
+      if (op.kind === 'insert' || before === null) {
+        await store.updateGoal(op.id, { active: false });
+        return 'deleted the goal that was added';
+      }
+      await store.updateGoal(op.id, pick(before, GOAL_RESTORE_COLUMNS));
+      return 'restored the goal';
     }
     case 'events':
     case 'exams': {
@@ -146,8 +160,9 @@ async function revertOp(store: Store, op: JournalOp): Promise<string> {
 
 type RowLike = Record<string, unknown>;
 
-const RESTORED_FIELDS: Record<'tasks' | 'events' | 'exams' | 'mode_rules' | 'mode_activations' | 'completions', readonly string[]> = {
+const RESTORED_FIELDS: Record<'tasks' | 'goals' | 'events' | 'exams' | 'mode_rules' | 'mode_activations' | 'completions', readonly string[]> = {
   tasks: TASK_RESTORE_COLUMNS,
+  goals: GOAL_RESTORE_COLUMNS,
   events: EVENT_RESTORE_COLUMNS,
   exams: EXAM_RESTORE_COLUMNS,
   completions: ['status', 'snoozes_used', 'done_at'],
@@ -163,6 +178,7 @@ function describeOp(op: JournalOp): string {
   const name = row !== null && typeof row['title'] === 'string' ? ` "${row['title']}"` : '';
   const label: Record<JournalOp['table'], string> = {
     tasks: 'task',
+    goals: 'goal',
     events: 'alarm',
     exams: 'exam',
     mode_rules: 'mode rule',
@@ -218,6 +234,8 @@ export async function findUndoConflicts(store: Store, entry: JournalEntry, cover
       switch (op.table) {
         case 'tasks':
           return store.listTasks();
+        case 'goals':
+          return store.listGoals();
         case 'events':
           return store.listEvents();
         case 'exams':

@@ -4,6 +4,8 @@ import type {
   EventRow,
   ExamRow,
   ExamWriteInput,
+  GoalRow,
+  GoalWriteInput,
   MissRow,
   ModeActivationRow,
   ModeBehavior,
@@ -61,6 +63,11 @@ export interface Store {
   listTasks(): Promise<TaskRow[]>;
   insertTasks(inputs: TaskWriteInput[]): Promise<TaskRow[]>;
   updateTask(id: string, patch: TaskWriteInput): Promise<TaskRow>;
+
+  /** Goals, reached and deleted (active = false) ones included. */
+  listGoals(): Promise<GoalRow[]>;
+  insertGoal(input: GoalWriteInput): Promise<GoalRow>;
+  updateGoal(id: string, patch: GoalWriteInput): Promise<GoalRow>;
 
   listExams(): Promise<ExamRow[]>;
   insertExam(input: ExamWriteInput): Promise<ExamRow>;

@@ -5,6 +5,8 @@ import type {
   EventWriteInput,
   ExamRow,
   ExamWriteInput,
+  GoalRow,
+  GoalWriteInput,
   MissRow,
   ModeActivationRow,
   ModeRow,
@@ -16,8 +18,10 @@ import type {
 import {
   COMPLETION_OPTIONAL_COLUMNS,
   EVENT_OPTIONAL_COLUMNS,
+  GOAL_COLUMNS,
   OptionalColumns,
   SETTINGS_COLUMNS,
+  SETTINGS_OPTIONAL_COLUMNS,
   TASK_COLUMNS,
   WRITABLE_SETTINGS_COLUMNS,
 } from '@alarm-calendar/core';
@@ -87,6 +91,8 @@ export class SupabaseStore implements Store {
   private readonly eventColumns = new OptionalColumns(EVENT_BASE_COLUMNS, EVENT_OPTIONAL_COLUMNS);
   private readonly completionColumns = new OptionalColumns(COMPLETION_BASE_COLUMNS, COMPLETION_OPTIONAL_COLUMNS);
 
+  private readonly settingsColumns = new OptionalColumns(SETTINGS_COLUMNS, SETTINGS_OPTIONAL_COLUMNS);
+
   constructor(
     private readonly client: SupabaseClient,
     readonly userId: string
@@ -111,7 +117,7 @@ export class SupabaseStore implements Store {
   }
 
   async getSettings(): Promise<Settings> {
-    const { data, error } = await this.client.from('settings').select(SETTINGS_COLUMNS).maybeSingle<Settings>();
+    const { data, error } = await this.settingsColumns.run((columns) => this.client.from('settings').select(columns).maybeSingle<Settings>());
     check(error);
     if (data === null) {
       throw new CliError('not_found', 'Your settings row does not exist yet.', 'Open the app once; it creates it on first sign-in.');
@@ -123,12 +129,9 @@ export class SupabaseStore implements Store {
     // Plain UPDATE, never upsert: an upsert's ON CONFLICT touches columns clients have no privilege on.
     const allowed = new Set<string>(WRITABLE_SETTINGS_COLUMNS);
     const picked = Object.fromEntries(Object.entries(patch).filter(([column]) => allowed.has(column)));
-    const { data, error } = await this.client
-      .from('settings')
-      .update(picked)
-      .eq('user_id', this.userId)
-      .select(SETTINGS_COLUMNS)
-      .maybeSingle<Settings>();
+    const { data, error } = await this.settingsColumns.run((columns, strip) =>
+      this.client.from('settings').update(strip(picked)).eq('user_id', this.userId).select(columns).maybeSingle<Settings>()
+    );
     check(error);
     if (data === null) throw new CliError('not_found', 'Your settings row does not exist yet.');
     return data;
@@ -198,6 +201,34 @@ export class SupabaseStore implements Store {
     const { data, error } = await this.client.from('tasks').update(patch).eq('id', id).select(TASK_COLUMNS).maybeSingle<TaskRow>();
     check(error);
     if (data === null) throw new CliError('not_found', `No task with id ${id}.`);
+    return data;
+  }
+
+  listGoals(): Promise<GoalRow[]> {
+    return this.all<GoalRow>(
+      (from, to) =>
+        this.client
+          .from('goals')
+          .select(GOAL_COLUMNS)
+          .order('deadline', { ascending: true })
+          .order('id', { ascending: true })
+          .range(from, to)
+          .overrideTypes<GoalRow[], { merge: false }>(),
+      'goals'
+    );
+  }
+
+  async insertGoal(input: GoalWriteInput): Promise<GoalRow> {
+    const { data, error } = await this.client.from('goals').insert(input).select(GOAL_COLUMNS).single<GoalRow>();
+    check(error);
+    if (data === null) throw new CliError('server', 'The goal was not returned after saving.');
+    return data;
+  }
+
+  async updateGoal(id: string, patch: GoalWriteInput): Promise<GoalRow> {
+    const { data, error } = await this.client.from('goals').update(patch).eq('id', id).select(GOAL_COLUMNS).maybeSingle<GoalRow>();
+    check(error);
+    if (data === null) throw new CliError('not_found', `No goal with id ${id}.`);
     return data;
   }
 

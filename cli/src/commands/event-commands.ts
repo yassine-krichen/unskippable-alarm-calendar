@@ -49,6 +49,7 @@ export const EVENT_FLAGS: readonly OptionSpec[] = [
   { name: 'passable', type: 'boolean', description: 'Whether a pass or a mode may silence it (--no-passable for medication).' },
   { name: 'level', type: 'string', value: 'hard|normal|soft', description: 'How it insists: hard rings through focus, soft is a quiet notification that never costs score.' },
   { name: 'skippable', type: 'boolean', description: 'Fine to skip: one tap, no reason, no effect on the score.' },
+  { name: 'min-version', type: 'string', value: '"10 minutes"|none', description: 'The smallest version that still counts on a bad day; it scores half.' },
   { name: 'color', type: 'string', value: 'name|none', description: 'red, orange, yellow, green, blue, violet, pink, or none.' },
   { name: 'show-in-calendar', type: 'boolean', description: 'Draw it on the calendar (--no-show-in-calendar hides it; it still rings).' },
   { name: 'key', type: 'string', value: 'workout/push-day', description: 'Agent key: a stable name to find this alarm again.' },
@@ -97,6 +98,8 @@ export function specFromFlags(args: ParsedArgs): SpecInput {
   set('passable', booleanOption(args, 'passable'));
   set('level', stringOption(args, 'level')?.toLowerCase());
   set('skippable', booleanOption(args, 'skippable'));
+  const minVersion = stringOption(args, 'min-version');
+  if (minVersion !== undefined) set('minVersion', minVersion === 'none' || minVersion === '' ? null : minVersion);
   const color = stringOption(args, 'color');
   if (color !== undefined) set('color', color === 'none' ? null : color.toLowerCase());
   set('showInCalendar', booleanOption(args, 'show-in-calendar'));
@@ -221,6 +224,7 @@ export const eventsGet = defineCommand({
       ['passable', String(view.spec.passable)],
       ['level', view.spec.level],
       ['fine to skip', String(view.spec.skippable)],
+      ['smallest version', view.spec.minVersion ?? '(none)'],
       ['color', view.spec.color ?? '(none)'],
       ['on calendar', String(view.spec.showInCalendar)],
     ];

@@ -35,7 +35,7 @@ export function findByRef<T extends { id: string; agent_key?: string | null }>(r
     if (byPrefix.length === 1) return byPrefix[0] as T;
     if (byPrefix.length > 1) throw new CliError('ambiguous', `The id prefix "${ref}" matches ${byPrefix.length} ${what}s; give more characters.`);
   }
-  throw new CliError('not_found', `No ${what} with id or agent key "${ref}".`, `List them with \`alarm-cal ${what === 'exam' ? 'exams' : what === 'task' ? 'tasks' : 'events'} list${what === 'task' ? '' : ' --all'}\`.`);
+  throw new CliError('not_found', `No ${what} with id or agent key "${ref}".`, `List them with \`alarm-cal ${what === 'alarm' ? 'events' : `${what}s`} list${what === 'task' || what === 'goal' ? '' : ' --all'}\`.`);
 }
 
 export function assertKey(key: string): void {

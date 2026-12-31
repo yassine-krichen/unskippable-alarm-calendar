@@ -13,7 +13,8 @@ const DEFAULTS: Record<string, () => Row> = {
     notes: null, duration_min: 15, repeat_unit: 'none', repeat_interval: 1, repeat_weekdays: null, ends_at: null, max_snoozes: 3, snooze_minutes: 5, passable: true, color: null,
     active: true, kind: 'normal', prayer: null, exam_id: null, exam_role: null, catch_up_of: null, show_in_calendar: true, agent_key: null, group_id: null, alarm_level: null, skippable: false, task_id: null,
   }),
-  tasks: () => ({ list: 'todo', notes: null, scheduled_on: null, scheduled_at: null, alarm_level: null, duration_min: null, deadline_at: null, done_at: null, active: true }),
+  tasks: () => ({ list: 'todo', notes: null, scheduled_on: null, scheduled_at: null, alarm_level: null, duration_min: null, deadline_at: null, done_at: null, goal_id: null, active: true }),
+  goals: () => ({ notes: null, target_value: 1, current_value: 0, unit: '', done_at: null, active: true }),
   exams: () => ({ notes: null, active: true, agent_key: null }),
   agent_changes: () => ({ partial: false, undone_at: null, reverted_steps: [] }),
 };
@@ -24,7 +25,7 @@ const DEFAULTS: Record<string, () => Row> = {
  * the isolation test, and one with no token is refused.
  */
 export class FakeSupabase {
-  readonly tables: Record<string, Row[]> = { settings: [], events: [], tasks: [], exams: [], modes: [], mode_rules: [], mode_activations: [], cheat_days: [], completions: [], misses: [], agent_changes: [] };
+  readonly tables: Record<string, Row[]> = { settings: [], events: [], tasks: [], goals: [], exams: [], modes: [], mode_rules: [], mode_activations: [], cheat_days: [], completions: [], misses: [], agent_changes: [] };
   readonly requests: Array<{ method: string; path: string; authorization: string | null; apikey: string | null }> = [];
   private readonly keys: { publicKey: KeyObject; privateKey: KeyObject } = generateKeyPairSync('ec', { namedCurve: 'P-256' });
   // The client library remembers keys by id between instances.

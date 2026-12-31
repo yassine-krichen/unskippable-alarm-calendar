@@ -4,6 +4,8 @@ import type {
   EventWriteInput,
   ExamRow,
   ExamWriteInput,
+  GoalRow,
+  GoalWriteInput,
   ModeActivationRow,
   ModeRuleRow,
   Settings,
@@ -52,6 +54,18 @@ export class Recorder {
   async updateTask(before: TaskRow, patch: TaskWriteInput): Promise<TaskRow> {
     const after = await this.store.updateTask(before.id, patch);
     this.ops.push({ table: 'tasks', kind: 'update', id: before.id, before: asRecord(before), after: asRecord(after) });
+    return after;
+  }
+
+  async createGoal(input: GoalWriteInput): Promise<GoalRow> {
+    const row = await this.store.insertGoal(input);
+    this.ops.push({ table: 'goals', kind: 'insert', id: row.id, before: null, after: asRecord(row) });
+    return row;
+  }
+
+  async updateGoal(before: GoalRow, patch: GoalWriteInput): Promise<GoalRow> {
+    const after = await this.store.updateGoal(before.id, patch);
+    this.ops.push({ table: 'goals', kind: 'update', id: before.id, before: asRecord(before), after: asRecord(after) });
     return after;
   }
 

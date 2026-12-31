@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-export type JournalTable = 'tasks' | 'events' | 'exams' | 'mode_rules' | 'mode_activations' | 'settings' | 'prayers' | 'completions';
+export type JournalTable = 'tasks' | 'goals' | 'events' | 'exams' | 'mode_rules' | 'mode_activations' | 'settings' | 'prayers' | 'completions';
 
 /** One row-level change. `before` / `after` are the rows (or, for settings, the touched columns) around it. */
 export interface JournalOp {
@@ -37,7 +37,7 @@ export interface ChangeLog {
 }
 
 export const opSchema = z.object({
-  table: z.enum(['tasks', 'events', 'exams', 'mode_rules', 'mode_activations', 'settings', 'prayers', 'completions']),
+  table: z.enum(['tasks', 'goals', 'events', 'exams', 'mode_rules', 'mode_activations', 'settings', 'prayers', 'completions']),
   kind: z.enum(['insert', 'update', 'delete']),
   id: z.string(),
   before: z.record(z.string(), z.unknown()).nullable(),

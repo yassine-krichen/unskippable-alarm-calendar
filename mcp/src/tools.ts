@@ -1,10 +1,12 @@
 import { planMyDay } from '@alarm-calendar/cli/src/commands/day-commands';
 import { eventsAdd, eventsDisable, eventsEnable, eventsGet, eventsList, eventsUpdate } from '@alarm-calendar/cli/src/commands/event-commands';
 import { addTimetable, examsRemove, examsUpdate, timetableSchema } from '@alarm-calendar/cli/src/commands/exam-commands';
+import { addGoal, goalSpecSchema, goalsList, linkToGoal, removeGoal, updateGoal } from '@alarm-calendar/cli/src/commands/goal-commands';
 import { history, undo } from '@alarm-calendar/cli/src/commands/journal-commands';
 import { modesNormal, modesRangeAdd, modesRangeRemove, modesRuleSet, modesSwitch } from '@alarm-calendar/cli/src/commands/mode-commands';
 import { planApply } from '@alarm-calendar/cli/src/commands/plan-commands';
 import { examsList, modesList, occurrences, stats } from '@alarm-calendar/cli/src/commands/read-commands';
+import { reviewWeek } from '@alarm-calendar/cli/src/commands/review-commands';
 import { openWorld } from '@alarm-calendar/cli/src/commands/support';
 import { MAX_TASKS_AT_ONCE, actOnTasks, addTasks, taskSpecSchema, tasksList, updateTasks } from '@alarm-calendar/cli/src/commands/task-commands';
 import { dateString, eventSpecShape, type EventSpec } from '@alarm-calendar/cli/src/events/event-spec';
@@ -20,7 +22,7 @@ import { runCommand, type Host } from './host';
 import { previewThenApply } from './preview';
 
 export const INSTRUCTIONS = [
-  "This is the person's own alarm calendar: alarms that insist, habits and their scores, to-dos, a shopping list, exams, and modes (sick, vacation, exam, ramadan) that change how alarms behave.",
+  "This is the person's own alarm calendar: alarms that insist, habits and their scores, goals, to-dos, a shopping list, exams, and modes (sick, vacation, exam, ramadan) that change how alarms behave.",
   'Dates and times are always the wall clock of the time zone in each answer. Never convert them yourself. Call get_overview first when you need to know what day it is there or what is going on.',
   'A change to one thing is made at once and undo_change puts it back. A change to several things is previewed first: the first call writes nothing and returns what would happen with a code; show that to the person, and only when they agree call again with the arguments in apply_with.',
   'Removing switches things off; nothing is ever deleted for good. Prayers are managed in the app, not here.',
@@ -41,7 +43,7 @@ const agentKey = z.string().max(100).optional().describe('A stable name to find 
 
 /** The command line's flags for an alarm described in friendly terms. */
 function eventOptions(spec: Partial<EventSpec> & { key?: string | undefined }): Record<string, string | number | boolean | undefined> {
-  const { repeat, days, duration, ends, color, notes, ...rest } = spec;
+  const { repeat, days, duration, ends, color, notes, minVersion, ...rest } = spec;
   return {
     ...rest,
     ...(typeof repeat === 'object' ? { every: repeat.every, unit: repeat.unit } : { repeat }),
@@ -49,6 +51,7 @@ function eventOptions(spec: Partial<EventSpec> & { key?: string | undefined }): 
     duration: duration === undefined ? undefined : String(duration),
     ends: ends === null ? 'none' : ends,
     color: color === null ? 'none' : color,
+    minVersion: minVersion === null ? 'none' : minVersion,
     notes: notes === null ? '' : notes,
   };
 }
@@ -138,6 +141,22 @@ export function registerTools(server: McpServer, host: Host): void {
 
   tool('get_habit_stats', 'How the habits are going: score, rank and streak of every repeating alarm, and overall.', {}, READ, async () =>
     answer(await runCommand(host.runtime('get_habit_stats'), stats))
+  );
+
+  tool(
+    'get_weekly_review',
+    'One week in full, to talk it through: percent done against the week before, each day, each habit with why it was missed, everything not done, time per goal, to-dos ticked off, and rule-based suggestions for habits that failed three weeks in a row.',
+    { week: dateString.optional().describe('Any day of the week to look at. Default the current week.') },
+    READ,
+    async ({ week }) => answer(await runCommand(host.runtime('get_weekly_review'), reviewWeek, { options: { week } }))
+  );
+
+  tool(
+    'list_goals',
+    'The goals: how far each one is, whether it keeps up with its deadline, and which alarms and to-dos are linked to it.',
+    { include_reached: z.boolean().optional() },
+    READ,
+    async ({ include_reached }) => answer(await runCommand(host.runtime('list_goals'), goalsList, { options: { all: include_reached } }))
   );
 
   tool(
@@ -293,6 +312,44 @@ export function registerTools(server: McpServer, host: Host): void {
           ),
       });
     }
+  );
+
+  // Goals -------------------------------------------------------------------------------------------------------------
+
+  tool('add_goal', 'Set a goal: something measurable and a day to reach it by. A few at a time work best.', goalSpecSchema.required({ title: true, deadline: true }).shape, WRITE, async (spec) =>
+    answer(await addGoal(host.runtime('add_goal'), spec))
+  );
+
+  tool(
+    'update_goal',
+    'Change a goal or say how far it is (`current`); reaching the target finishes it. Only what you give changes.',
+    { goal: ref.describe('Id.'), ...goalSpecSchema.shape },
+    OVERWRITE,
+    async ({ goal, ...spec }) => answer(await updateGoal(host.runtime('update_goal'), goal, spec))
+  );
+
+  tool('remove_goal', 'Remove a goal. The alarms and to-dos linked to it stay.', { goal: ref.describe('Id.') }, OVERWRITE, async ({ goal }) =>
+    answer(await removeGoal(host.runtime('remove_goal'), goal))
+  );
+
+  tool(
+    'link_to_goal',
+    'Link alarms and to-dos to a goal so their time counts towards it, or to none. More than one is previewed first.',
+    {
+      goal: ref.nullable().describe('Id of the goal; null takes them off their goal.'),
+      alarms: z.array(ref).max(100).optional().describe('Ids or keys.'),
+      tasks: z.array(ref).max(100).optional().describe('Ids.'),
+      confirm,
+    },
+    WRITE,
+    ({ confirm: code, ...args }) =>
+      previewThenApply(host, {
+        tool: 'link_to_goal',
+        args,
+        confirm: code,
+        previewFirst: (args.alarms?.length ?? 0) + (args.tasks?.length ?? 0) > 1,
+        run: (rt) => linkToGoal(rt, args.goal, args.alarms ?? [], args.tasks ?? []),
+      })
   );
 
   // Exams -------------------------------------------------------------------------------------------------------------

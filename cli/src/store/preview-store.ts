@@ -17,17 +17,18 @@ export class PreviewStore extends MemoryStore {
 
   static async copyOf(real: Store, clock: () => Date): Promise<PreviewStore> {
     const copy = new PreviewStore(real, clock);
-    const [settings, events, tasks, exams, modes, rules, activations, cheatDays] = await Promise.all([
+    const [settings, events, tasks, goals, exams, modes, rules, activations, cheatDays] = await Promise.all([
       real.getSettings(),
       real.listEvents(),
       real.listTasks(),
+      real.listGoals(),
       real.listExams(),
       real.listModes(),
       real.listRules(),
       real.listActivations(),
       real.listCheatDays(),
     ]);
-    Object.assign(copy, { settings, events, tasks, exams, modes, rules, activations, cheatDays });
+    Object.assign(copy, { settings, events, tasks, goals, exams, modes, rules, activations, cheatDays });
     return copy;
   }
 
