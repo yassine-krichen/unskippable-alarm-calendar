@@ -1,5 +1,5 @@
 import { PRAYER_LATER_MINUTES } from '@alarm-calendar/core';
-import type { CantNowChoice } from '@alarm-calendar/core';
+import type { CantNowChoice, WaitingAnswer } from '@alarm-calendar/core';
 
 import { parseOccurrenceId } from './alarm-ipc';
 
@@ -49,4 +49,38 @@ export function parseSkipRequest(payload: unknown): SkipRequest | null {
   if (typeof occurrenceId !== 'string' || typeof reason !== 'string' || reason.length > 40) return null;
   if (note !== null && typeof note !== 'string') return null;
   return { occurrenceId, reason, note };
+}
+
+export interface DecidingRequest {
+  occurrenceId: string;
+  open: boolean;
+}
+
+export function parseDecidingRequest(payload: unknown): DecidingRequest | null {
+  if (typeof payload !== 'object' || payload === null) return null;
+  const { occurrenceId, open } = payload as Record<string, unknown>;
+  if (typeof occurrenceId !== 'string' || typeof open !== 'boolean') return null;
+  return { occurrenceId, open };
+}
+
+/** A focus length in minutes, or null for "until stopped"; undefined for anything else. The scheduler checks the range. */
+export function parseFocusMinutes(payload: unknown): number | null | undefined {
+  if (payload === null) return null;
+  return typeof payload === 'number' && Number.isInteger(payload) ? payload : undefined;
+}
+
+export interface AnswerWaitingRequest {
+  occurrenceId: string;
+  answer: WaitingAnswer;
+}
+
+export function parseAnswerWaitingRequest(payload: unknown): AnswerWaitingRequest | null {
+  if (typeof payload !== 'object' || payload === null) return null;
+  const { occurrenceId, answer } = payload as Record<string, unknown>;
+  if (typeof occurrenceId !== 'string' || parseOccurrenceId(occurrenceId) === null) return null;
+  if (typeof answer !== 'object' || answer === null) return null;
+  const { kind, minutes } = answer as Record<string, unknown>;
+  if (kind === 'done' || kind === 'skip') return { occurrenceId, answer: { kind } };
+  if (kind === 'move' && typeof minutes === 'number') return { occurrenceId, answer: { kind, minutes } };
+  return null;
 }

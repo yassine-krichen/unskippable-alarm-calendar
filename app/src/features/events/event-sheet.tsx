@@ -6,13 +6,13 @@ import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 
 import { ExamFormView } from '@/features/exams/exam-form-view';
 import { useIsPhoneLayout } from '@/hooks/use-media-query';
+import { useHasColumn } from '@/lib/optional-columns';
 import { detectPlatform } from '@/lib/platform';
 import { zonedDate } from '@/lib/zoned-time';
 
 import { describeWhen } from './event-details';
 import { EventDetailsView } from './event-details-view';
 import { EventFormView, type EventFormTarget } from './event-form-view';
-import { useGroupIdSupport } from './events-api';
 import { PrayerAlarmInfo } from './prayer-alarm-info';
 import { RelationshipFormView } from './relationship-form-view';
 
@@ -53,7 +53,7 @@ export function EventSheet({ target, settings, onClose }: EventSheetProps) {
   const phone = useIsPhoneLayout();
 
   // Until the group_id column exists, a birthday could not be saved, so the tab is off.
-  const groupsUnavailable = useGroupIdSupport((state) => state.missing);
+  const groupsUnavailable = !useHasColumn('events', 'group_id');
 
   function close(): void {
     setPicked(null);

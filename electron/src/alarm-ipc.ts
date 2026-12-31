@@ -10,6 +10,8 @@ export const ALARM_CHANNELS = {
   later: 'alarm:later',
   cantNow: 'alarm:cant-now',
   skip: 'alarm:skip',
+  doneMinimum: 'alarm:done-minimum',
+  deciding: 'alarm:deciding',
   customSound: 'alarm:custom-sound',
 } as const;
 
@@ -28,6 +30,10 @@ export const DESKTOP_CHANNELS = {
   getAppVersion: 'desktop:get-app-version',
   checkForUpdate: 'desktop:check-for-update',
   openReleasePage: 'desktop:open-release-page',
+  getFocusStatus: 'desktop:get-focus-status',
+  startFocus: 'desktop:start-focus',
+  stopFocus: 'desktop:stop-focus',
+  answerWaiting: 'desktop:answer-waiting',
 } as const;
 
 export type { ActionResult, AlarmApi, AlarmView } from '@alarm-calendar/core';

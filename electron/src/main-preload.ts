@@ -6,6 +6,7 @@ import type {
   CustomSoundInfo,
   DesktopApi,
   DesktopUpdateCheck,
+  FocusStatus,
   ScheduleResult,
 } from '@alarm-calendar/core';
 
@@ -32,6 +33,11 @@ const desktopApi: DesktopApi = {
   getAppVersion: () => ipcRenderer.invoke(DESKTOP_CHANNELS.getAppVersion) as Promise<string>,
   checkForUpdate: () => ipcRenderer.invoke(DESKTOP_CHANNELS.checkForUpdate) as Promise<DesktopUpdateCheck>,
   openReleasePage: () => ipcRenderer.invoke(DESKTOP_CHANNELS.openReleasePage) as Promise<void>,
+  getFocusStatus: () => ipcRenderer.invoke(DESKTOP_CHANNELS.getFocusStatus) as Promise<FocusStatus>,
+  startFocus: (minutes) => ipcRenderer.invoke(DESKTOP_CHANNELS.startFocus, minutes) as Promise<void>,
+  stopFocus: () => ipcRenderer.invoke(DESKTOP_CHANNELS.stopFocus) as Promise<void>,
+  answerWaiting: (occurrenceId, answer) =>
+    ipcRenderer.invoke(DESKTOP_CHANNELS.answerWaiting, { occurrenceId, answer }) as Promise<boolean>,
 };
 
 contextBridge.exposeInMainWorld('desktopApi', desktopApi);

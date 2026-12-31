@@ -1,5 +1,6 @@
 import { createClient } from '@supabase/supabase-js';
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { COMPLETION_OPTIONAL_COLUMNS, OptionalColumns } from '@alarm-calendar/core';
 import type { DesktopSession, EngineRecord, MissRecord } from '@alarm-calendar/core';
 
 import type { CompletionSink, UpsertOutcome } from './completion-flusher';
@@ -30,6 +31,7 @@ export class SupabaseCompletionSink implements CompletionSink {
   private client: SupabaseClient | null = null;
   private clientKey = '';
   private accessToken = '';
+  private readonly completionColumns = new OptionalColumns('id', COMPLETION_OPTIONAL_COLUMNS);
 
   /** On sign-out: drop the token and the client that reads it. */
   clear(): void {
@@ -47,14 +49,17 @@ export class SupabaseCompletionSink implements CompletionSink {
       });
       this.clientKey = key;
     }
+    const client = this.client;
     try {
       const { error, status } =
         row.status === 'not_done'
-          ? await this.client.from('misses').upsert(missRowOf(row), { onConflict: 'event_id,occurrence_at' })
-          : await this.client
-              .from('completions')
-              // First completion wins (decisions.md): ON CONFLICT DO NOTHING. A duplicate is a success.
-              .upsert(row, { onConflict: 'event_id,occurrence_at', ignoreDuplicates: true });
+          ? await client.from('misses').upsert(missRowOf(row), { onConflict: 'event_id,occurrence_at' })
+          : await this.completionColumns.run((_, strip) =>
+              client
+                .from('completions')
+                // First completion wins (decisions.md): ON CONFLICT DO NOTHING. A duplicate is a success.
+                .upsert(strip(row), { onConflict: 'event_id,occurrence_at', ignoreDuplicates: true })
+            );
       if (error === null) return { kind: 'ok' };
       return classifyUpsertFailure(status, error.message, error.code);
     } catch (error) {

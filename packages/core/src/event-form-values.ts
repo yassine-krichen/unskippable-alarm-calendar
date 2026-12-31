@@ -1,4 +1,4 @@
-import type { EventRow } from './types';
+import type { AlarmLevel, EventRow } from './types';
 import {
   isRepeating,
   repeatFormFromRule,
@@ -39,6 +39,10 @@ export interface EventFormValues {
   color: string | null;
   /** False keeps the alarm off the calendar (it still rings and counts in habits). */
   showInCalendar: boolean;
+  /** Null follows the default for the title (alarmLevelOf). */
+  alarmLevel: AlarmLevel | null;
+  /** "Fine to skip": one tap, no reason, no effect on the score. */
+  skippable: boolean;
 }
 
 /**
@@ -89,6 +93,8 @@ export function defaultEventFormValues(startDate: string, startTime: string): Ev
     passable: true,
     color: null,
     showInCalendar: true,
+    alarmLevel: null,
+    skippable: false,
   };
 }
 
@@ -112,6 +118,8 @@ export function eventToFormValues(event: EventRow, tz: string): EventFormValues 
     passable: event.passable,
     color: event.color,
     showInCalendar: event.show_in_calendar ?? true,
+    alarmLevel: event.alarm_level ?? null,
+    skippable: event.skippable ?? false,
   };
 }
 
@@ -140,6 +148,8 @@ export function eventFormToWriteInput(values: EventFormValues, tz: string): Even
     passable: values.passable,
     color: values.color,
     show_in_calendar: values.showInCalendar,
+    alarm_level: values.alarmLevel,
+    skippable: values.skippable,
   };
 }
 

@@ -1,4 +1,7 @@
 export * from './types';
+export * from './alarm-levels';
+export * from './alarm-sound';
+export * from './focus';
 export * from './checklist';
 export * from './misses';
 export * from './recurrence';
@@ -30,3 +33,4 @@ export {
 export type { WallClock } from './time-zone';
 export * from './desktop-bridge';
 export * from './releases';
+export * from './optional-columns';

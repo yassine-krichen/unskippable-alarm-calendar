@@ -1,9 +1,11 @@
 import type {
   AlarmAdapter,
   EngineRecord,
+  FocusStatus,
   PermissionStatus,
   ScheduleDropped,
   SchedulePayload,
+  WaitingAnswer,
 } from '@alarm-calendar/core';
 
 import type { AlarmEnginePlugin, PermissionKind } from './alarm-engine-plugin';
@@ -55,5 +57,21 @@ export class CapacitorAlarmAdapter implements AlarmAdapter {
   /** The interface takes no argument; the permissions panel passes the screen it wants, no argument opens the app's own page. */
   async openPermissionSettings(kind: PermissionKind = 'appDetails'): Promise<void> {
     await this.engine.openPermissionSettings({ kind });
+  }
+
+  getFocusStatus(): Promise<FocusStatus> {
+    return this.engine.getFocusStatus();
+  }
+
+  startFocus(minutes: number | null): Promise<void> {
+    return this.engine.startFocus(minutes === null ? {} : { minutes });
+  }
+
+  stopFocus(): Promise<void> {
+    return this.engine.stopFocus();
+  }
+
+  async answerWaiting(occurrenceId: string, answer: WaitingAnswer): Promise<boolean> {
+    return (await this.engine.answerWaiting({ occurrenceId, ...answer })).answered;
   }
 }

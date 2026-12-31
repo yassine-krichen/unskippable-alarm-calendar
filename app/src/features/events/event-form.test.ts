@@ -150,7 +150,7 @@ describe('eventToFormValues', () => {
   it('round-trips an event through the form unchanged', () => {
     const written = eventFormToWriteInput(eventToFormValues(row, 'Europe/Berlin'), 'Europe/Berlin');
     const { id: _id, user_id: _user, active: _active, updated_at: _updated, ...columns } = row;
-    expect(written).toEqual({ ...columns, show_in_calendar: true });
+    expect(written).toEqual({ ...columns, show_in_calendar: true, alarm_level: null, skippable: false });
   });
 
   it('keeps an alarm hidden from the calendar hidden through the form, and shows a row with no flag', () => {

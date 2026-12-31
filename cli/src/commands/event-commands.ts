@@ -46,6 +46,8 @@ export const EVENT_FLAGS: readonly OptionSpec[] = [
   { name: 'max-snoozes', type: 'number', value: '0-10', description: 'Snoozes allowed.' },
   { name: 'snooze-minutes', type: 'number', value: '1-120', description: 'Snooze length.' },
   { name: 'passable', type: 'boolean', description: 'Whether a pass or a mode may silence it (--no-passable for medication).' },
+  { name: 'level', type: 'string', value: 'hard|normal|soft', description: 'How it insists: hard rings through focus, soft is a quiet notification that never costs score.' },
+  { name: 'skippable', type: 'boolean', description: 'Fine to skip: one tap, no reason, no effect on the score.' },
   { name: 'color', type: 'string', value: 'name|none', description: 'red, orange, yellow, green, blue, violet, pink, or none.' },
   { name: 'show-in-calendar', type: 'boolean', description: 'Draw it on the calendar (--no-show-in-calendar hides it; it still rings).' },
   { name: 'key', type: 'string', value: 'workout/push-day', description: 'Agent key: a stable name to find this alarm again.' },
@@ -92,6 +94,8 @@ export function specFromFlags(args: ParsedArgs): SpecInput {
   set('maxSnoozes', numberOption(args, 'max-snoozes'));
   set('snoozeMinutes', numberOption(args, 'snooze-minutes'));
   set('passable', booleanOption(args, 'passable'));
+  set('level', stringOption(args, 'level')?.toLowerCase());
+  set('skippable', booleanOption(args, 'skippable'));
   const color = stringOption(args, 'color');
   if (color !== undefined) set('color', color === 'none' ? null : color.toLowerCase());
   set('showInCalendar', booleanOption(args, 'show-in-calendar'));
@@ -220,6 +224,8 @@ export const eventsGet = defineCommand({
       ['next ring', view.next_ring === null ? '(none)' : longLocal(view.next_ring.iso, tz)],
       ['snoozes', `${view.spec.maxSnoozes} x ${view.spec.snoozeMinutes} min`],
       ['passable', String(view.spec.passable)],
+      ['level', view.spec.level],
+      ['fine to skip', String(view.spec.skippable)],
       ['color', view.spec.color ?? '(none)'],
       ['on calendar', String(view.spec.showInCalendar)],
     ];

@@ -5,25 +5,32 @@ import type {
   EventWriteInput,
   ExamRow,
   ExamWriteInput,
+  MissRow,
   ModeActivationRow,
   ModeRow,
   ModeRuleRow,
   Settings,
 } from '@alarm-calendar/core';
-import { SETTINGS_COLUMNS, WRITABLE_SETTINGS_COLUMNS } from '@alarm-calendar/core';
+import {
+  COMPLETION_OPTIONAL_COLUMNS,
+  EVENT_OPTIONAL_COLUMNS,
+  OptionalColumns,
+  SETTINGS_COLUMNS,
+  WRITABLE_SETTINGS_COLUMNS,
+} from '@alarm-calendar/core';
 import type { PostgrestError, SupabaseClient } from '@supabase/supabase-js';
 
 import { CliError } from '../errors';
 
 import type { EventPatch, ExamPatch, ManualSwitchRequest, RuleValues, Store, WalletView } from './store';
 
-const EVENT_COLUMNS =
-  'id, user_id, title, notes, start_at, duration_min, repeat_unit, repeat_interval, repeat_weekdays, ends_at, max_snoozes, snooze_minutes, passable, color, active, created_at, updated_at, kind, prayer, exam_id, exam_role, catch_up_of, show_in_calendar, group_id, agent_key';
+const EVENT_BASE_COLUMNS =
+  'id, user_id, title, notes, start_at, duration_min, repeat_unit, repeat_interval, repeat_weekdays, ends_at, max_snoozes, snooze_minutes, passable, color, active, created_at, updated_at, kind, prayer, exam_id, exam_role, catch_up_of, show_in_calendar, agent_key';
 const EXAM_COLUMNS = 'id, user_id, title, exam_at, difficulty, notes, active, created_at, updated_at, agent_key';
 const MODE_COLUMNS = 'id, user_id, name, kind, builtin_key, default_behavior, active, created_at, updated_at';
 const RULE_COLUMNS = 'id, user_id, mode_id, event_id, behavior, shift_minutes, duration_min, updated_at';
 const ACTIVATION_COLUMNS = 'id, user_id, mode_id, starts_at, ends_at, source, updated_at';
-const COMPLETION_COLUMNS = 'id, user_id, event_id, occurrence_at, status, snoozes_used, done_at';
+const COMPLETION_BASE_COLUMNS = 'id, user_id, event_id, occurrence_at, status, snoozes_used, done_at';
 
 const PAGE_SIZE = 1000;
 const MAX_PAGES = 20;
@@ -66,6 +73,10 @@ function check(error: PostgrestError | null): void {
 type PageResult<T> = PromiseLike<{ data: T[] | null; error: PostgrestError | null }>;
 
 export class SupabaseStore implements Store {
+  // Columns of migrations the owner may not have pushed yet; without them the rest keeps working.
+  private readonly eventColumns = new OptionalColumns(EVENT_BASE_COLUMNS, EVENT_OPTIONAL_COLUMNS);
+  private readonly completionColumns = new OptionalColumns(COMPLETION_BASE_COLUMNS, COMPLETION_OPTIONAL_COLUMNS);
+
   constructor(
     private readonly client: SupabaseClient,
     readonly userId: string
@@ -121,30 +132,32 @@ export class SupabaseStore implements Store {
   listEvents(): Promise<EventRow[]> {
     return this.all<EventRow>(
       (from, to) =>
-        this.client
-          .from('events')
-          .select(EVENT_COLUMNS)
-          .order('start_at', { ascending: true })
-          .order('id', { ascending: true })
-          .range(from, to)
-          .overrideTypes<EventRow[], { merge: false }>(),
+        this.eventColumns.run((columns) =>
+          this.client
+            .from('events')
+            .select(columns)
+            .order('start_at', { ascending: true })
+            .order('id', { ascending: true })
+            .range(from, to)
+            .overrideTypes<EventRow[], { merge: false }>()
+        ),
       'alarms'
     );
   }
 
   async insertEvents(inputs: EventWriteInput[]): Promise<EventRow[]> {
     if (inputs.length === 0) return [];
-    const { data, error } = await this.client
-      .from('events')
-      .insert(inputs)
-      .select(EVENT_COLUMNS)
-      .overrideTypes<EventRow[], { merge: false }>();
+    const { data, error } = await this.eventColumns.run((columns, strip) =>
+      this.client.from('events').insert(inputs.map(strip)).select(columns).overrideTypes<EventRow[], { merge: false }>()
+    );
     check(error);
     return data ?? [];
   }
 
   async updateEvent(id: string, patch: EventPatch): Promise<EventRow> {
-    const { data, error } = await this.client.from('events').update(patch).eq('id', id).select(EVENT_COLUMNS).maybeSingle<EventRow>();
+    const { data, error } = await this.eventColumns.run((columns, strip) =>
+      this.client.from('events').update(strip(patch)).eq('id', id).select(columns).maybeSingle<EventRow>()
+    );
     check(error);
     if (data === null) throw new CliError('not_found', `No alarm with id ${id}.`);
     return data;
@@ -326,24 +339,35 @@ export class SupabaseStore implements Store {
 
   async listCompletions(sinceIso: string): Promise<{ rows: CompletionRow[]; complete: boolean }> {
     const completions = await this.pages<CompletionRow>((from, to) =>
+      this.completionColumns.run((columns) =>
+        this.client
+          .from('completions')
+          .select(columns)
+          .gte('occurrence_at', sinceIso)
+          .order('occurrence_at', { ascending: false })
+          .order('id', { ascending: true })
+          .range(from, to)
+          .overrideTypes<CompletionRow[], { merge: false }>()
+      )
+    );
+    // A Done later marked "didn't do it" in the app does not count.
+    return { ...completions, rows: withoutMissed(completions.rows, await this.listMisses(sinceIso)) };
+  }
+
+  async listMisses(sinceIso: string): Promise<MissRow[]> {
+    const { rows } = await this.pages<MissRow>((from, to) =>
       this.client
-        .from('completions')
-        .select(COMPLETION_COLUMNS)
+        .from('misses')
+        .select('id, user_id, event_id, occurrence_at, reason, note, created_at')
         .gte('occurrence_at', sinceIso)
         .order('occurrence_at', { ascending: false })
         .order('id', { ascending: true })
         .range(from, to)
-        .overrideTypes<CompletionRow[], { merge: false }>()
+        .overrideTypes<MissRow[], { merge: false }>()
+        // Before the misses migration there is no table, and then there are no misses either.
+        .then((response) => (response.error?.code === 'PGRST205' || response.error?.code === '42P01' ? { data: [], error: null } : response))
     );
-    // A Done later marked "didn't do it" in the app does not count. Best effort: before the misses migration
-    // there is no table, and then there are no misses either.
-    const { data: misses } = await this.client
-      .from('misses')
-      .select('event_id, occurrence_at, created_at')
-      .gte('occurrence_at', sinceIso)
-      .limit(1000)
-      .overrideTypes<Array<{ event_id: string; occurrence_at: string; created_at: string }>, { merge: false }>();
-    return { ...completions, rows: withoutMissed(completions.rows, misses ?? []) };
+    return rows;
   }
 
   async insertCompletion(input: { event_id: string; occurrence_at: string; done_at: string }): Promise<CompletionRow> {
@@ -351,7 +375,7 @@ export class SupabaseStore implements Store {
     const { data, error } = await this.client
       .from('completions')
       .insert({ ...input, status: 'done', snoozes_used: 0 })
-      .select(COMPLETION_COLUMNS)
+      .select(this.completionColumns.columns())
       .single<CompletionRow>();
     check(error);
     if (data === null) throw new CliError('server', 'The completion was not returned after saving.');

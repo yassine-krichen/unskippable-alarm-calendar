@@ -12,6 +12,7 @@ import { usePassesStore } from '@/features/passes/passes-store';
 import { useSettingsStore } from '@/features/settings/settings-store';
 import { resetSoundIdForTests } from '@/features/settings/sound-preference';
 
+import { NO_FOCUS_SUPPORT } from './no-focus';
 import { startScheduleSync } from './schedule-sync';
 
 const SETTINGS: Settings = {
@@ -55,6 +56,7 @@ function fakeAdapter() {
     peekCompletions: () => Promise.resolve([]),
     ackCompletions: () => Promise.resolve(),
     getPendingDoneOccurrences: () => Promise.resolve([]),
+    ...NO_FOCUS_SUPPORT,
     getPermissionStatus: () => Promise.reject(new Error('unused')),
     openPermissionSettings: () => Promise.resolve(),
   };

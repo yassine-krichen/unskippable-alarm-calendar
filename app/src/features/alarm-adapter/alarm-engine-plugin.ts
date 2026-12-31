@@ -1,5 +1,5 @@
 import { registerPlugin } from '@capacitor/core';
-import type { EngineRecord, SchedulePayload } from '@alarm-calendar/core';
+import type { EngineRecord, FocusStatus, SchedulePayload } from '@alarm-calendar/core';
 
 /** The screens `openPermissionSettings` can open (AlarmEnginePlugin.kt); anything else opens the app's own page. */
 export type PermissionKind =
@@ -43,6 +43,10 @@ export interface AlarmEnginePlugin {
   ackCompletions(options: { ids: string[] }): Promise<{ acked: number }>;
   getPendingDoneOccurrences(): Promise<{ ids: string[] }>;
   getPermissionStatus(): Promise<EnginePermissionStatus>;
+  getFocusStatus(): Promise<FocusStatus>;
+  startFocus(options: { minutes?: number }): Promise<void>;
+  stopFocus(): Promise<void>;
+  answerWaiting(options: { occurrenceId: string; kind: 'done' | 'skip' | 'move'; minutes?: number }): Promise<{ answered: boolean }>;
   /** The alarm just answered whose checklist to open (once), or null. */
   takeChecklistRequest(): Promise<{ eventId: string | null }>;
   /** The per-day lines of the home screen weather widget. */

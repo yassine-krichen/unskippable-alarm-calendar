@@ -15,6 +15,11 @@ class AlarmReceiver : BroadcastReceiver() {
             AlarmController.afterChange(context)
             return
         }
+        if (intent.action == Notifications.ACTION_ANSWER_WAITING) {
+            val occurrenceId = intent.getStringExtra(Notifications.EXTRA_OCCURRENCE) ?: return
+            AlarmController.answerWaiting(context, occurrenceId, intent.getStringExtra(Notifications.EXTRA_ANSWER) ?: return, 0)
+            return
+        }
         if (intent.action != AlarmScheduler.ACTION_FIRE) return
         // Held until the service has taken over (it keeps its own lock while ringing); released by the timeout.
         context.getSystemService(PowerManager::class.java)

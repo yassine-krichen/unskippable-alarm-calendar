@@ -7,6 +7,7 @@ import type {
   EventWriteInput,
   ExamRow,
   ExamWriteInput,
+  MissRow,
   ModeActivationRow,
   ModeRow,
   ModeRuleRow,
@@ -28,6 +29,7 @@ export class MemoryStore implements Store {
   activations: ModeActivationRow[] = [];
   cheatDays: string[] = [];
   completions: CompletionRow[] = [];
+  misses: MissRow[] = [];
   wallet: WalletView | null = { balance: 1, last_granted_week_start: '2026-11-02', timezone: 'Africa/Tunis', week_starts_on: 0, anchored_at: '2026-10-01T00:00:00Z' };
   settings: Settings & Record<string, unknown>;
   prayersCalls: boolean[] = [];
@@ -49,6 +51,8 @@ export class MemoryStore implements Store {
       holiday_country: null,
       islamic_holidays: false,
       hijri_offset_days: 0,
+      // The fixtures live before the default start of the statistics.
+      stats_start: '2026-01-01',
     };
   }
 
@@ -254,6 +258,10 @@ export class MemoryStore implements Store {
 
   async listCompletions(sinceIso: string): Promise<{ rows: CompletionRow[]; complete: boolean }> {
     return { rows: this.completions.filter((row) => Date.parse(row.occurrence_at) >= Date.parse(sinceIso)), complete: true };
+  }
+
+  async listMisses(sinceIso: string): Promise<MissRow[]> {
+    return this.misses.filter((row) => Date.parse(row.occurrence_at) >= Date.parse(sinceIso));
   }
 
   async insertCompletion(input: { event_id: string; occurrence_at: string; done_at: string }): Promise<CompletionRow> {

@@ -27,6 +27,12 @@ export const MISS_REASONS: readonly MissReason[] = [
   { id: 'other', label: 'Other', for: 'all' },
 ];
 
+/**
+ * Recorded when something that is fine to skip was skipped. Not one of MISS_REASONS: nobody picks it from the list,
+ * and it only excuses an occurrence while its alarm is skippable (see habits.ts).
+ */
+export const SKIPPED_REASON = 'skipped';
+
 export const MISS_NOTE_MAX = 500;
 
 export function missReasonsFor(isPrayer: boolean): MissReason[] {
@@ -34,6 +40,7 @@ export function missReasonsFor(isPrayer: boolean): MissReason[] {
 }
 
 export function missReasonLabel(id: string): string {
+  if (id === SKIPPED_REASON) return 'Skipped';
   return MISS_REASONS.find((reason) => reason.id === id)?.label ?? id;
 }
 
@@ -78,7 +85,8 @@ export function summarizeMisses(
   const events = new Map<string, Map<string, number>>();
   let total = 0;
   for (const miss of misses) {
-    if (Date.parse(miss.occurrence_at) < sinceMs) continue;
+    // A free skip is not something that went wrong, so it does not belong under "why missed".
+    if (miss.reason === SKIPPED_REASON || Date.parse(miss.occurrence_at) < sinceMs) continue;
     total += 1;
     reasons.set(miss.reason, (reasons.get(miss.reason) ?? 0) + 1);
     const forEvent = events.get(miss.event_id) ?? new Map<string, number>();

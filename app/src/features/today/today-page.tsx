@@ -17,6 +17,8 @@ import { AgendaView } from '@/features/calendar/agenda-view';
 import { AGENDA_DAYS } from '@/features/calendar/calendar-range';
 import { useCalendarData } from '@/features/calendar/use-calendar-data';
 import { EventSheet } from '@/features/events/event-sheet';
+import { FocusPanel, FocusStarter } from '@/features/focus/focus-panel';
+import { useFocusStatus } from '@/features/focus/focus-store';
 import { loadEvents, useEventsStore } from '@/features/events/events-store';
 import { useEventSheet } from '@/features/events/use-event-sheet';
 import { ModeChip } from '@/features/modes/mode-chip';
@@ -56,6 +58,7 @@ function TodayScreen({ settings }: { settings: Settings }) {
   const today = zonedDate(now, tz);
   const data = useCalendarData('agenda', today, settings);
   const next = findNextOccurrence(data.allOccurrences, now);
+  const focus = useFocusStatus();
   const { forecast } = useForecast(settings);
   const todays = data.allOccurrences.filter((item) => item.day === today);
   const loading = eventsStatus === 'idle' || eventsStatus === 'loading';
@@ -115,7 +118,10 @@ function TodayScreen({ settings }: { settings: Settings }) {
           <div className="flex flex-wrap items-start gap-2 px-4 py-3">
             <ModeChip onOpen={() => setModeDialogOpen(true)} />
             <PassChip onOpen={() => setPassDialogOpen(true)} />
+            {focus !== null && focus.session === null ? <FocusStarter /> : null}
           </div>
+
+          <FocusPanel status={focus} tz={tz} now={now} className="px-4 pb-3" />
 
           {data.skipped !== null ? (
             <p role="status" className="px-4 pb-2 text-sm text-destructive">

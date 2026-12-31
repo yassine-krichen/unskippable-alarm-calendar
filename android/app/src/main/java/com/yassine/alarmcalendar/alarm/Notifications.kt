@@ -6,6 +6,7 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.os.Build
 import android.text.format.DateFormat
 import androidx.core.app.NotificationCompat
@@ -13,6 +14,8 @@ import androidx.core.app.NotificationManagerCompat
 import com.yassine.alarmcalendar.MainActivity
 import com.yassine.alarmcalendar.R
 import com.yassine.alarmcalendar.engine.AlarmView
+import com.yassine.alarmcalendar.engine.EngineCore
+import com.yassine.alarmcalendar.engine.WaitingItem
 import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
@@ -24,6 +27,15 @@ object Notifications {
     const val ID_RINGING = 4101
     const val ACTION_RINGING_DISMISSED = "com.yassine.alarmcalendar.action.RINGING_DISMISSED"
     const val ID_HORIZON = 4102
+
+    /** Soft alarms and the end of a focus session: no sound, at most a short buzz. */
+    const val CHANNEL_QUIET = "alarm_quiet"
+    const val ACTION_ANSWER_WAITING = "com.yassine.alarmcalendar.action.ANSWER_WAITING"
+    const val EXTRA_OCCURRENCE = "occurrence"
+    const val EXTRA_ANSWER = "answer"
+    private const val ID_WAITING = 4103
+    private const val TAG_WAITING = "waiting:"
+    private const val TAG_FOCUS = "waiting:focus"
 
     fun ensureChannels(context: Context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
@@ -38,7 +50,12 @@ object Notifications {
         val schedule = NotificationChannel(CHANNEL_SCHEDULE, "Schedule reminders", NotificationManager.IMPORTANCE_DEFAULT).apply {
             description = "Asks you to open the app when your alarms are about to run out of schedule."
         }
-        manager.createNotificationChannels(listOf(ringing, schedule))
+        val quiet = NotificationChannel(CHANNEL_QUIET, "Soft alarms", NotificationManager.IMPORTANCE_DEFAULT).apply {
+            description = "Soft alarms, and what waited while you focused."
+            setSound(null, null)
+            vibrationPattern = longArrayOf(0, 120)
+        }
+        manager.createNotificationChannels(listOf(ringing, schedule, quiet))
     }
 
     fun ringing(context: Context, front: AlarmView, others: Int, timeZone: String): Notification {
@@ -71,6 +88,60 @@ object Notifications {
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
             .build()
     }
+
+    /**
+     * One notification per soft alarm with Done and Skip on it, one for everything a focus session held. `fresh` are the
+     * items not announced yet; a notification whose item was answered is taken down.
+     */
+    fun syncWaiting(context: Context, waiting: List<WaitingItem>, fresh: List<WaitingItem>, hideDetails: Boolean) {
+        ensureChannels(context)
+        val manager = context.getSystemService(NotificationManager::class.java)
+        val wanted = waiting.filter { it.source == WaitingItem.SOURCE_SOFT }.map { TAG_WAITING + it.occurrenceId }.toMutableSet()
+        val held = waiting.count { it.source == WaitingItem.SOURCE_FOCUS }
+        if (held > 0) wanted.add(TAG_FOCUS)
+        for (active in manager.activeNotifications) {
+            val tag = active.tag ?: continue
+            if (tag.startsWith(TAG_WAITING) && tag !in wanted) manager.cancel(tag, active.id)
+        }
+        if (fresh.isEmpty() || !NotificationManagerCompat.from(context).areNotificationsEnabled()) return
+        for (item in fresh) {
+            if (item.source == WaitingItem.SOURCE_SOFT) manager.notify(TAG_WAITING + item.occurrenceId, ID_WAITING, soft(context, item, hideDetails))
+        }
+        if (fresh.any { it.source == WaitingItem.SOURCE_FOCUS }) {
+            val body = if (held == 1) "1 thing waited for you." else "$held things waited for you."
+            manager.notify(TAG_FOCUS, ID_WAITING, quiet(context, "Focus is over", body).build())
+        }
+    }
+
+    private fun soft(context: Context, item: WaitingItem, hideDetails: Boolean): Notification =
+        quiet(context, if (hideDetails) EngineCore.hiddenTitle(item.kind) else item.title, "Skipping is fine.")
+            .setVisibility(if (hideDetails) NotificationCompat.VISIBILITY_PRIVATE else NotificationCompat.VISIBILITY_PUBLIC)
+            .addAction(0, "Done", answerIntent(context, item.occurrenceId, "done"))
+            .addAction(0, "Skip", answerIntent(context, item.occurrenceId, "skip"))
+            .build()
+
+    private fun quiet(context: Context, title: String, body: String): NotificationCompat.Builder =
+        NotificationCompat.Builder(context, CHANNEL_QUIET)
+            .setSmallIcon(R.drawable.ic_alarm_notification)
+            .setContentTitle(title)
+            .setContentText(body)
+            .setCategory(NotificationCompat.CATEGORY_REMINDER)
+            .setAutoCancel(true)
+            .setContentIntent(
+                PendingIntent.getActivity(
+                    context, 13, Intent(context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+                ),
+            )
+
+    private fun answerIntent(context: Context, occurrenceId: String, answer: String): PendingIntent =
+        PendingIntent.getBroadcast(
+            context, 14,
+            // The data makes each item's and each answer's PendingIntent its own; extras alone would be shared.
+            Intent(context, AlarmReceiver::class.java).setAction(ACTION_ANSWER_WAITING)
+                .setData(Uri.fromParts("waiting", occurrenceId, answer))
+                .putExtra(EXTRA_OCCURRENCE, occurrenceId).putExtra(EXTRA_ANSWER, answer),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
 
     fun clearHorizonNotice(context: Context) {
         NotificationManagerCompat.from(context).cancel(ID_HORIZON)

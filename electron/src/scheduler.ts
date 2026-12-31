@@ -1,4 +1,8 @@
 import {
+  DECISION_SILENCE_MS,
+  MAX_MOVE_MINUTES,
+  MAX_OPEN_FOCUS_MS,
+  MIN_VERSION_PERCENT,
   MISS_NOTE_MAX,
   MISS_REASONS,
   applySnooze,
@@ -6,6 +10,8 @@ import {
   expandSchedule,
   MAX_LOOKBACK_MINUTES,
   PRAYER_LATER_MINUTES,
+  SKIPPED_REASON,
+  WAITING_RETENTION_MS,
   prayerDayKey,
   prayerDeferralChoices,
   prayerFinalCallAt,
@@ -18,17 +24,20 @@ import type {
   CantNowChoice,
   CompletionRow,
   EngineRecord,
+  FocusStatus,
   MissRecord,
   ModeConfig,
   ModeTimeline,
   ScheduleEventInfo,
   ScheduleOccurrence,
   SchedulePayload,
+  WaitingAnswer,
+  WaitingItem,
 } from '@alarm-calendar/core';
 
 import { makeOccurrenceId, parseOccurrenceId } from './alarm-ipc';
 import type { AlarmView } from './alarm-ipc';
-import type { CacheData, OccurrenceState } from './cache';
+import type { CacheData, OccurrenceState, StoredWaitingItem } from './cache';
 
 /**
  * Pure alarm scheduler: no Electron, no timers or clock of its own. The main
@@ -87,6 +96,11 @@ export interface SchedulerDeps {
   onRing(view: AlarmView): void;
   /** Close the alarm UI of an occurrence that no longer exists. */
   onDismiss(occurrenceId: string): void;
+  /**
+   * The waiting list or the focus session changed. `fresh` holds the items the person has not been told about yet
+   * (each is reported once); an item that left the list was answered and its notification can go.
+   */
+  onWaiting?(waiting: readonly WaitingItem[], fresh: readonly WaitingItem[]): void;
   /**
    * Called at the end of every evaluation (and so after every state change):
    * the host re-fronts open alarm windows and refreshes the tray menu.
@@ -181,6 +195,8 @@ export class AlarmScheduler {
     for (const state of gone) {
       this.deps.onDismiss(makeOccurrenceId(state.eventId, new Date(state.occurrenceAt)));
     }
+    cache.waiting = cache.waiting.filter((item) => isActive(item.eventId));
+    if (cache.focus !== null) cache.focus.held = cache.focus.held.filter((item) => isActive(item.eventId));
     this.refreshStatesFromSchedule(payload.eventInfo, cache.schedule.occurrences);
     // Forget watermarks of events that left the schedule so the cache cannot grow forever.
     const knownIds = new Set(cache.events.map((event) => event.id));
@@ -223,6 +239,9 @@ export class AlarmScheduler {
       state.snoozeMinutes = info.snoozeMinutes;
       state.soundId = info.soundId;
       state.kind = info.kind;
+      state.level = info.level;
+      state.skippable = info.skippable;
+      state.minVersion = info.minVersion;
     }
   }
 
@@ -398,9 +417,13 @@ export class AlarmScheduler {
     // First: a prayer whose time is over must not ring or wake again, whatever else is due.
     const closed = this.closeExpiredPrayerWindows(now);
     const refilled = this.refillIfStale(now);
+    // Before anything rings, so an alarm due at the very end of a focus session rings instead of being held.
+    const focusEnded = this.endFocusIfOver(now);
     const woke = this.wakeWaitingOccurrences(now);
     const rang = this.ringDueOccurrences(now);
-    if (closed || refilled || woke || rang) this.deps.persist(this.deps.cache);
+    const resumed = this.resumeAfterSilence(now);
+    const waitingChanged = this.settleWaiting(now);
+    if (closed || refilled || focusEnded || woke || rang || resumed || waitingChanged) this.deps.persist(this.deps.cache);
     if (woke || rang) this.deps.log('scheduler.evaluated', { reason });
     this.armTimeout(now);
     this.deps.afterEvaluate?.();
@@ -416,59 +439,76 @@ export class AlarmScheduler {
   done(occurrenceId: string): boolean {
     const state = this.findRingingState(occurrenceId);
     if (state === null) return false;
-
-    const cache = this.deps.cache;
-    const completion: CompletionRow = {
-      id: this.deps.newId(),
-      user_id: state.userId,
-      event_id: state.eventId,
-      occurrence_at: state.occurrenceAt,
-      status: 'done',
-      snoozes_used: state.snoozesUsed,
-      done_at: this.deps.now().toISOString(),
-    };
-    // Upserts are keyed by (event_id, occurrence_at), so keep one pending row per key.
-    cache.pendingCompletions = cache.pendingCompletions.filter(
-      (existing) =>
-        existing.event_id !== completion.event_id ||
-        existing.occurrence_at !== completion.occurrence_at
-    );
-    cache.pendingCompletions.push(completion);
+    this.recordDone(state);
     this.removeState(state);
-    this.advanceHandledThrough(state.eventId, new Date(state.occurrenceAt));
-    this.deps.persist(cache);
+    this.deps.persist(this.deps.cache);
     this.deps.log('alarm.done', { occurrenceId, snoozesUsed: state.snoozesUsed });
     this.evaluate('done');
     return true;
   }
 
-  /**
-   * "I can't do it": ends the occurrence and queues the reason (table misses). False if it was not ringing or the
-   * reason is not one the app knows.
-   */
-  skip(occurrenceId: string, reason: string, note: string | null): boolean {
+  /** The alarm's minimum version was done: a partial completion. False if it was not ringing or has none. */
+  doneMinimum(occurrenceId: string): boolean {
     const state = this.findRingingState(occurrenceId);
-    if (state === null || !MISS_REASONS.some((known) => known.id === reason)) return false;
+    if (state === null || state.minVersion === undefined) return false;
+    this.recordDone(state, MIN_VERSION_PERCENT);
+    this.removeState(state);
+    this.deps.persist(this.deps.cache);
+    this.deps.log('alarm.done_minimum', { occurrenceId });
+    this.evaluate('done');
+    return true;
+  }
 
-    const cache = this.deps.cache;
-    const miss: MissRecord = {
+  private recordDone(item: AnsweredItem, percent = 100): void {
+    this.queueRecord({
       id: this.deps.newId(),
-      user_id: state.userId,
-      event_id: state.eventId,
-      occurrence_at: state.occurrenceAt,
+      user_id: item.userId,
+      event_id: item.eventId,
+      occurrence_at: item.occurrenceAt,
+      status: 'done',
+      snoozes_used: item.snoozesUsed,
+      done_at: this.deps.now().toISOString(),
+      // Left out for a full one, so the row still fits a database without the column.
+      ...(percent === 100 ? {} : { percent }),
+    });
+  }
+
+  private recordMiss(item: AnsweredItem, reason: string, note: string | null): void {
+    this.queueRecord({
+      id: this.deps.newId(),
+      user_id: item.userId,
+      event_id: item.eventId,
+      occurrence_at: item.occurrenceAt,
       status: 'not_done',
-      snoozes_used: state.snoozesUsed,
+      snoozes_used: item.snoozesUsed,
       done_at: this.deps.now().toISOString(),
       reason,
       note: note === null ? null : note.trim().slice(0, MISS_NOTE_MAX) || null,
-    };
+    });
+  }
+
+  /** Upserts are keyed by (event_id, occurrence_at), so one pending row per key is kept, the latest answer. */
+  private queueRecord(record: CompletionRow | MissRecord): void {
+    const cache = this.deps.cache;
     cache.pendingCompletions = cache.pendingCompletions.filter(
-      (existing) => existing.event_id !== miss.event_id || existing.occurrence_at !== miss.occurrence_at
+      (existing) => existing.event_id !== record.event_id || existing.occurrence_at !== record.occurrence_at
     );
-    cache.pendingCompletions.push(miss);
+    cache.pendingCompletions.push(record);
+    this.advanceHandledThrough(record.event_id, new Date(record.occurrence_at));
+  }
+
+  /**
+   * "I can't do it": ends the occurrence and queues the reason (table misses). False if it was not ringing, the
+   * reason is not one the app knows, or it is a free skip of an alarm that is not skippable.
+   */
+  skip(occurrenceId: string, reason: string, note: string | null): boolean {
+    const state = this.findRingingState(occurrenceId);
+    if (state === null) return false;
+    const allowed = reason === SKIPPED_REASON ? isSkippable(state) : MISS_REASONS.some((known) => known.id === reason);
+    if (!allowed) return false;
+    this.recordMiss(state, reason, note);
     this.removeState(state);
-    this.advanceHandledThrough(state.eventId, new Date(state.occurrenceAt));
-    this.deps.persist(cache);
+    this.deps.persist(this.deps.cache);
     this.deps.log('alarm.not_done', { occurrenceId, reason });
     this.evaluate('skip');
     return true;
@@ -586,9 +626,16 @@ export class AlarmScheduler {
     let changed = false;
     for (const state of [...this.deps.cache.occurrences]) {
       if (state.wakeAt === null || Date.parse(state.wakeAt) > now.getTime()) continue;
+      changed = true;
+      // A soft alarm that was moved never rings, and focus holds what would come back during it.
+      if (state.level === 'soft' || this.isHeldByFocus(state)) {
+        this.removeState(state);
+        this.putAside(state, state.level === 'soft' ? 'soft' : 'focus');
+        continue;
+      }
       state.phase = 'ringing';
       state.wakeAt = null;
-      changed = true;
+      this.startSound(state, now);
       this.deps.log('alarm.ringing_again', { eventId: state.eventId });
       this.ring(state, now);
     }
@@ -678,14 +725,210 @@ export class AlarmScheduler {
       maxSnoozes: info.maxSnoozes,
       snoozeMinutes: info.snoozeMinutes,
       soundId: info.soundId,
+      soundFrom: now.toISOString(),
       ...(info.kind === undefined ? {} : { kind: info.kind }),
+      ...(info.level === undefined ? {} : { level: info.level }),
+      ...(info.skippable === true ? { skippable: true } : {}),
+      ...(info.minVersion === undefined ? {} : { minVersion: info.minVersion }),
       ...(text.labelled ? { labelled: true } : {}),
       ...(occurrence.windowEnd === undefined ? {} : { windowEnd: occurrence.windowEnd }),
     };
+    if (state.level === 'soft' || this.isHeldByFocus(state)) {
+      this.putAside(state, state.level === 'soft' ? 'soft' : 'focus');
+      return true;
+    }
+    // One lifecycle per event: what was still waiting of it is replaced by the one that rings now.
+    if (cache.waiting.some((item) => item.eventId === state.eventId)) {
+      cache.waiting = cache.waiting.filter((item) => item.eventId !== state.eventId);
+      this.waitingDirty = true;
+    }
     cache.occurrences.push(state);
     this.deps.log('alarm.ringing', { eventId: state.eventId, occurrenceAt: state.occurrenceAt });
     this.ring(state, now);
     return true;
+  }
+
+  // Focus mode and the waiting list -----------------------------------------------------------------------------
+
+  /** What the app shows. */
+  getFocusStatus(): FocusStatus {
+    const { focus, waiting } = this.deps.cache;
+    return {
+      session:
+        focus === null ? null : { startedAt: focus.startedAt, endsAt: focus.endsAt, openEnded: focus.openEnded },
+      held: (focus?.held ?? []).map(publicItem),
+      waiting: waiting.map(publicItem),
+    };
+  }
+
+  /**
+   * Starts focus mode, or changes the end of the running session (what it holds stays held). Null minutes means until
+   * stopped, which still ends after MAX_OPEN_FOCUS_MS. False for a length that makes no sense.
+   */
+  startFocus(minutes: number | null): boolean {
+    const maxMinutes = MAX_OPEN_FOCUS_MS / MS_PER_MINUTE;
+    if (minutes !== null && (!Number.isInteger(minutes) || minutes < 1 || minutes > maxMinutes)) return false;
+    const cache = this.deps.cache;
+    const now = this.deps.now();
+    cache.focus = {
+      startedAt: cache.focus?.startedAt ?? now.toISOString(),
+      endsAt: new Date(now.getTime() + (minutes ?? maxMinutes) * MS_PER_MINUTE).toISOString(),
+      openEnded: minutes === null,
+      held: cache.focus?.held ?? [],
+    };
+    this.deps.persist(cache);
+    this.deps.log('focus.started', { endsAt: cache.focus.endsAt });
+    this.evaluate('focus-start');
+    return true;
+  }
+
+  /** Ends focus mode now; what it held becomes the waiting list. False if none was running. */
+  stopFocus(): boolean {
+    const { focus } = this.deps.cache;
+    if (focus === null) return false;
+    focus.endsAt = this.deps.now().toISOString();
+    this.evaluate('focus-stop');
+    return true;
+  }
+
+  /**
+   * Answers a waiting item: done, skipped (recorded as a free skip; whether it costs score is decided by the alarm's
+   * own rules), or moved, which rings it again at its level after `minutes`. False if it is not waiting.
+   */
+  answerWaiting(occurrenceId: string, answer: WaitingAnswer): boolean {
+    const cache = this.deps.cache;
+    const parsed = parseOccurrenceId(occurrenceId);
+    const item = cache.waiting.find(
+      (candidate) => candidate.eventId === parsed?.eventId && candidate.occurrenceAt === parsed.occurrenceAt
+    );
+    if (item === undefined) return false;
+    if (answer.kind === 'move' && !(Number.isInteger(answer.minutes) && answer.minutes >= 1 && answer.minutes <= MAX_MOVE_MINUTES)) {
+      return false;
+    }
+    cache.waiting = cache.waiting.filter((candidate) => candidate !== item);
+    if (answer.kind === 'done') this.recordDone(item);
+    else if (answer.kind === 'skip') this.recordMiss(item, SKIPPED_REASON, null);
+    else {
+      cache.occurrences.push(movedState(item, new Date(this.deps.now().getTime() + answer.minutes * MS_PER_MINUTE)));
+    }
+    this.deps.persist(cache);
+    this.deps.log('waiting.answered', { occurrenceId, answer: answer.kind });
+    this.notifyWaiting();
+    this.evaluate('waiting-answered');
+    return true;
+  }
+
+  /**
+   * Only an alarm known to be normal or soft is held: a hard one, one without a level (an older push) and a prayer
+   * inside its window always ring.
+   */
+  private isHeldByFocus(state: OccurrenceState): boolean {
+    return (
+      this.deps.cache.focus !== null &&
+      state.windowEnd === undefined &&
+      (state.level === 'normal' || state.level === 'soft')
+    );
+  }
+
+  private putAside(state: OccurrenceState, source: 'soft' | 'focus'): void {
+    const cache = this.deps.cache;
+    const item: StoredWaitingItem = {
+      eventId: state.eventId,
+      occurrenceAt: state.occurrenceAt,
+      title: state.title,
+      notes: state.notes,
+      level: state.level ?? 'normal',
+      skippable: isSkippable(state),
+      source: cache.focus === null ? source : 'focus',
+      ...(state.kind === undefined ? {} : { kind: state.kind }),
+      ...(state.minVersion === undefined ? {} : { minVersion: state.minVersion }),
+      userId: state.userId,
+      snoozesUsed: state.snoozesUsed,
+      maxSnoozes: state.maxSnoozes,
+      snoozeMinutes: state.snoozeMinutes,
+      soundId: state.soundId,
+      announced: false,
+    };
+    // A newer occurrence of the same alarm replaces the one nobody answered.
+    const others = (list: StoredWaitingItem[]): StoredWaitingItem[] => list.filter((other) => other.eventId !== item.eventId);
+    cache.waiting = others(cache.waiting);
+    if (cache.focus === null) cache.waiting.push(item);
+    else cache.focus.held = [...others(cache.focus.held), item];
+    this.deps.log(cache.focus === null ? 'alarm.soft' : 'alarm.held_by_focus', { eventId: item.eventId });
+    this.waitingDirty = true;
+  }
+
+  private endFocusIfOver(now: Date): boolean {
+    const cache = this.deps.cache;
+    const focus = cache.focus;
+    if (focus === null) return false;
+    // A start in the future means the clock moved back: end it rather than hold alarms for an unknown time.
+    if (Date.parse(focus.endsAt) > now.getTime() && Date.parse(focus.startedAt) <= now.getTime() + MS_PER_MINUTE) return false;
+    cache.focus = null;
+    const heldEvents = new Set(focus.held.map((item) => item.eventId));
+    cache.waiting = [...cache.waiting.filter((item) => !heldEvents.has(item.eventId)), ...focus.held];
+    this.deps.log('focus.ended', { held: focus.held.length });
+    this.waitingDirty = true;
+    return true;
+  }
+
+  private waitingDirty = false;
+
+  /** Drops what was answered elsewhere or is a day old, then tells the host what is new. True when the cache changed. */
+  private settleWaiting(now: Date): boolean {
+    const cache = this.deps.cache;
+    const keep = (item: StoredWaitingItem): boolean =>
+      Date.parse(item.occurrenceAt) > now.getTime() - WAITING_RETENTION_MS &&
+      !this.isKnownCompleted(item.eventId, new Date(item.occurrenceAt));
+    const waiting = cache.waiting.filter(keep);
+    const held = cache.focus?.held.filter(keep) ?? [];
+    if (waiting.length === cache.waiting.length && held.length === (cache.focus?.held.length ?? 0) && !this.waitingDirty) {
+      return false;
+    }
+    cache.waiting = waiting;
+    if (cache.focus !== null) cache.focus.held = held;
+    this.notifyWaiting();
+    return true;
+  }
+
+  private notifyWaiting(): void {
+    this.waitingDirty = false;
+    const { waiting } = this.deps.cache;
+    const fresh = waiting.filter((item) => !item.announced);
+    for (const item of fresh) item.announced = true;
+    this.deps.onWaiting?.(waiting.map(publicItem), fresh.map(publicItem));
+  }
+
+  // Silence while a choice is open ------------------------------------------------------------------------------
+
+  /**
+   * A choice opened on the alarm screen: silent for up to DECISION_SILENCE_MS (each further choice starts the time
+   * again). Leaving it without choosing sounds the alarm again, from the quiet start. False if it is not ringing.
+   */
+  deciding(occurrenceId: string, open: boolean): boolean {
+    const state = this.findRingingState(occurrenceId);
+    if (state === null || state.wakeAt !== null) return false;
+    const now = this.deps.now();
+    if (open) state.quietUntil = new Date(now.getTime() + DECISION_SILENCE_MS).toISOString();
+    else if (state.quietUntil !== undefined) this.startSound(state, now);
+    this.deps.persist(this.deps.cache);
+    this.armTimeout(now);
+    return true;
+  }
+
+  private startSound(state: OccurrenceState, now: Date): void {
+    delete state.quietUntil;
+    state.soundFrom = now.toISOString();
+  }
+
+  private resumeAfterSilence(now: Date): boolean {
+    let changed = false;
+    for (const state of this.deps.cache.occurrences) {
+      if (state.quietUntil === undefined || Date.parse(state.quietUntil) > now.getTime()) continue;
+      this.startSound(state, now);
+      changed = true;
+    }
+    return changed;
   }
 
   /** If the host cannot show the alarm, try again after the refire delay instead of losing it. */
@@ -713,7 +956,9 @@ export class AlarmScheduler {
       if (state.wakeAt !== null) soonestMs = Math.min(soonestMs, Date.parse(state.wakeAt));
       // A prayer's window closing is an event of its own: it dismisses the state.
       if (state.windowEnd !== undefined) soonestMs = Math.min(soonestMs, Date.parse(state.windowEnd));
+      if (state.quietUntil !== undefined) soonestMs = Math.min(soonestMs, Date.parse(state.quietUntil));
     }
+    if (this.deps.cache.focus !== null) soonestMs = Math.min(soonestMs, Date.parse(this.deps.cache.focus.endsAt));
     if (this.deps.cache.settings !== null && schedule !== null) {
       // First occurrence strictly after now that its event has not handled yet.
       const list = schedule.occurrences;
@@ -768,10 +1013,16 @@ export class AlarmScheduler {
     const ui = state.windowEnd === undefined ? snoozeUi(snoozeRules(state), state.snoozesUsed) : { label: null, notice: null };
     const atMs = Date.parse(state.occurrenceAt);
     const endMs = state.windowEnd === undefined ? Number.NaN : Date.parse(state.windowEnd);
+    const hidden = this.deps.cache.settings?.hideDetails === true;
     return {
       occurrenceId: makeOccurrenceId(state.eventId, new Date(state.occurrenceAt)),
-      title: state.title,
-      notes: state.notes,
+      title: hidden ? hiddenTitle(state.kind) : state.title,
+      notes: hidden ? null : state.notes,
+      level: state.level ?? 'hard',
+      soundFrom: state.soundFrom ?? state.occurrenceAt,
+      quietUntil: state.quietUntil ?? null,
+      ...(isSkippable(state) ? { skippable: true } : {}),
+      ...(state.minVersion === undefined ? {} : { minVersion: state.minVersion }),
       occurrenceAt: state.occurrenceAt,
       snoozeLabel: ui.label,
       snoozeNotice: ui.notice,
@@ -788,6 +1039,51 @@ export class AlarmScheduler {
           }),
     };
   }
+}
+
+type AnsweredItem = Pick<OccurrenceState, 'eventId' | 'occurrenceAt' | 'userId' | 'snoozesUsed'>;
+
+function isSkippable(state: Pick<OccurrenceState, 'level' | 'skippable'>): boolean {
+  return state.skippable === true || state.level === 'soft';
+}
+
+/** What is shown instead of a title when the person hides details on the alarm screen. */
+export function hiddenTitle(kind: OccurrenceState['kind']): string {
+  return kind === 'prayer' || kind === 'pre_prayer' ? 'Prayer' : 'Alarm';
+}
+
+/** The app sees an item without the engine's own fields. */
+function publicItem(item: StoredWaitingItem): WaitingItem {
+  return {
+    eventId: item.eventId,
+    occurrenceAt: item.occurrenceAt,
+    title: item.title,
+    notes: item.notes,
+    level: item.level,
+    skippable: item.skippable,
+    source: item.source,
+    ...(item.kind === undefined ? {} : { kind: item.kind }),
+  };
+}
+
+function movedState(item: StoredWaitingItem, wakeAt: Date): OccurrenceState {
+  return {
+    eventId: item.eventId,
+    occurrenceAt: item.occurrenceAt,
+    snoozesUsed: item.snoozesUsed,
+    phase: 'snoozed',
+    wakeAt: wakeAt.toISOString(),
+    userId: item.userId,
+    title: item.title,
+    notes: item.notes,
+    maxSnoozes: item.maxSnoozes,
+    snoozeMinutes: item.snoozeMinutes,
+    soundId: item.soundId,
+    level: item.level,
+    ...(item.skippable ? { skippable: true } : {}),
+    ...(item.minVersion === undefined ? {} : { minVersion: item.minVersion }),
+    ...(item.kind === undefined ? {} : { kind: item.kind }),
+  };
 }
 
 function snoozeRules(state: OccurrenceState): { max_snoozes: number; snooze_minutes: number } {

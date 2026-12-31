@@ -20,7 +20,9 @@ import android.os.VibrationEffect
 import android.os.Vibrator
 import androidx.core.app.NotificationCompat
 import com.yassine.alarmcalendar.R
+import com.yassine.alarmcalendar.engine.AlarmSound
 import com.yassine.alarmcalendar.engine.AlarmView
+import com.yassine.alarmcalendar.engine.Level
 
 /**
  * Foreground service that owns the sound while an alarm is ringing: a looping bundled sound on the alarm stream,
@@ -36,6 +38,7 @@ import com.yassine.alarmcalendar.engine.AlarmView
 class AlarmService : Service() {
     private val main = Handler(Looper.getMainLooper())
     private var player: MediaPlayer? = null
+    /** Which alarm sounds, and since when: a new start (after a silence) plays again from the quiet beginning. */
     private var playingFor: String? = null
     private var wakeLock: PowerManager.WakeLock? = null
     private var focusRequest: AudioFocusRequest? = null
@@ -78,6 +81,7 @@ class AlarmService : Service() {
             AlarmHost.log("service.idle")
             if (instance === this) instance = null
             main.removeCallbacks(ticker)
+            main.removeCallbacks(resumeSound)
             stopRinging()
             stopForeground(STOP_FOREGROUND_REMOVE)
             AlarmActivity.current?.refresh()
@@ -86,13 +90,25 @@ class AlarmService : Service() {
         }
         val front = active.first()
         getSystemService(NotificationManager::class.java).notify(Notifications.ID_RINGING, notificationFor(active))
-        if (playingFor != front.occurrenceId) startRinging(front)
+        main.removeCallbacks(resumeSound)
+        val quietUntil = front.quietUntilMs
+        if (quietUntil != null) {
+            stopSound()
+            main.postDelayed(resumeSound, maxOf(0L, quietUntil - System.currentTimeMillis()) + 50L)
+        } else if (playingFor != soundKey(front)) {
+            startRinging(front)
+        }
         holdWakeLock()
         AlarmActivity.current?.refresh()
         if (!AlarmActivity.visible) launchActivity()
         main.removeCallbacks(ticker)
         main.postDelayed(ticker, KEEP_REACHABLE_MS)
     }
+
+    /** The silence of an open choice is over: the engine starts the sound again (the alarm clock does the same in Doze). */
+    private val resumeSound = Runnable { AlarmController.onAlarmFired(this) }
+
+    private fun soundKey(view: AlarmView): String = "${view.occurrenceId}#${view.soundFromMs}"
 
     /**
      * While anything rings, every half minute: put the notification back (a user can swipe it away, and the delete
@@ -157,19 +173,40 @@ class AlarmService : Service() {
 
     private fun startRinging(front: AlarmView) {
         stopSound()
-        playingFor = front.occurrenceId
+        playingFor = soundKey(front)
         requestAudioFocus()
-        player = createPlayer(front.soundId)
-        vibrate()
+        player = createPlayer(front.soundId, AlarmSound.volumeAt(front.level, System.currentTimeMillis() - front.soundFromMs))
+        vibrate(front.level)
+        rampVolume(front)
         AlarmHost.log("service.ringing", mapOf("occurrenceId" to front.occurrenceId, "sound" to front.soundId))
     }
 
-    private fun createPlayer(soundId: String?): MediaPlayer? {
+    /** Raises the volume step by step until it is full; stops by itself when another sound (or none) plays. */
+    private fun rampVolume(front: AlarmView) {
+        val key = soundKey(front)
+        main.postDelayed(
+            object : Runnable {
+                override fun run() {
+                    if (playingFor != key) return
+                    val volume = AlarmSound.volumeAt(front.level, System.currentTimeMillis() - front.soundFromMs)
+                    try {
+                        player?.setVolume(volume.toFloat(), volume.toFloat())
+                    } catch (_: IllegalStateException) {
+                        return
+                    }
+                    if (volume < 1.0) main.postDelayed(this, RAMP_STEP_MS)
+                }
+            },
+            RAMP_STEP_MS,
+        )
+    }
+
+    private fun createPlayer(soundId: String?, volume: Double): MediaPlayer? {
         val attributes = AudioAttributes.Builder()
             .setUsage(AudioAttributes.USAGE_ALARM)
             .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
             .build()
-        val name = if (soundId != null && soundId in BUNDLED_SOUNDS) soundId else DEFAULT_SOUND
+        val name = if (soundId != null && soundId in AlarmSound.BUNDLED) soundId else AlarmSound.DEFAULT
         // The bundled sounds are the web app's own files (app/public/sounds), copied into the assets by `cap sync`.
         val fromAssets = try {
             val afd = assets.openFd("public/sounds/$name.wav")
@@ -180,6 +217,7 @@ class AlarmService : Service() {
                 setDataSource(afd.fileDescriptor, afd.startOffset, afd.length)
                 afd.close()
                 isLooping = true
+                setVolume(volume.toFloat(), volume.toFloat())
                 prepare()
                 start()
             }
@@ -195,6 +233,7 @@ class AlarmService : Service() {
                 setWakeMode(this@AlarmService, PowerManager.PARTIAL_WAKE_LOCK)
                 setDataSource(this@AlarmService, RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM))
                 isLooping = true
+                setVolume(volume.toFloat(), volume.toFloat())
                 prepare()
                 start()
             }
@@ -205,14 +244,15 @@ class AlarmService : Service() {
     }
 
     @Suppress("DEPRECATION")
-    private fun vibrate() {
+    private fun vibrate(level: String) {
         val vibrator = getSystemService(Vibrator::class.java) ?: return
         if (!vibrator.hasVibrator()) return
+        val pattern = if (level == Level.HARD) VIBRATION_PATTERN else GENTLE_VIBRATION_PATTERN
         val alarmAttributes = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).build()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            vibrator.vibrate(VibrationEffect.createWaveform(VIBRATION_PATTERN, 0), alarmAttributes)
+            vibrator.vibrate(VibrationEffect.createWaveform(pattern, 0), alarmAttributes)
         } else {
-            vibrator.vibrate(VIBRATION_PATTERN, 0, alarmAttributes)
+            vibrator.vibrate(pattern, 0, alarmAttributes)
         }
     }
 
@@ -259,6 +299,7 @@ class AlarmService : Service() {
 
     override fun onDestroy() {
         main.removeCallbacks(ticker)
+        main.removeCallbacks(resumeSound)
         if (instance === this) instance = null
         stopRinging()
         super.onDestroy()
@@ -266,11 +307,12 @@ class AlarmService : Service() {
 
     companion object {
         const val ACTION_SYNC = "com.yassine.alarmcalendar.action.SYNC"
-        private val BUNDLED_SOUNDS = setOf("bell", "chime", "pulse")
-        private const val DEFAULT_SOUND = "bell"
         private const val WAKE_LOCK_MS = 10 * 60_000L
         private const val KEEP_REACHABLE_MS = 30_000L
+        private const val RAMP_STEP_MS = 500L
         private val VIBRATION_PATTERN = longArrayOf(0, 700, 500)
+        /** Starts after a moment, short pulses with long pauses. */
+        private val GENTLE_VIBRATION_PATTERN = longArrayOf(1500, 250, 2750)
 
         /** The running service, if any. Same process as everything else, so a direct reference is safe. */
         @Volatile

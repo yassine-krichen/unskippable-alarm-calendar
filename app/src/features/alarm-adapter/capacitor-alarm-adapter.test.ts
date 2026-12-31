@@ -1,4 +1,4 @@
-import { buildSchedulePayload } from '@alarm-calendar/core';
+import { NO_FOCUS, buildSchedulePayload } from '@alarm-calendar/core';
 import type { CompletionRow, SchedulePayload } from '@alarm-calendar/core';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -55,6 +55,10 @@ function fakePlugin(overrides: Partial<AlarmEnginePlugin> = {}) {
     getPermissionStatus: record('getPermissionStatus', PERMISSIONS),
     takeChecklistRequest: () => Promise.resolve({ eventId: null }),
     setWeatherWidget: () => Promise.resolve(),
+    getFocusStatus: record('getFocusStatus', NO_FOCUS),
+    startFocus: record('startFocus', undefined),
+    stopFocus: record('stopFocus', undefined),
+    answerWaiting: record('answerWaiting', { answered: true }),
     openPermissionSettings: record('openPermissionSettings', { opened: 'x', fallback: false }),
     ...overrides,
   };
@@ -62,6 +66,15 @@ function fakePlugin(overrides: Partial<AlarmEnginePlugin> = {}) {
 }
 
 describe('CapacitorAlarmAdapter', () => {
+  it('starts focus with or without a length and passes an answer on', async () => {
+    const { engine, calls } = fakePlugin();
+    const adapter = new CapacitorAlarmAdapter(engine);
+    await adapter.startFocus(25);
+    await adapter.startFocus(null);
+    expect(await adapter.answerWaiting('e1@x', { kind: 'move', minutes: 30 })).toBe(true);
+    expect(calls.map((call) => call.args)).toEqual([{ minutes: 25 }, {}, { occurrenceId: 'e1@x', kind: 'move', minutes: 30 }]);
+  });
+
   it('hands the engine the precomputed schedule, without the desktop-only refill source', async () => {
     const { engine, calls } = fakePlugin();
     await new CapacitorAlarmAdapter(engine).setSchedule(PAYLOAD);

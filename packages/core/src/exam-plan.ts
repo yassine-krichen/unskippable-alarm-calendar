@@ -156,6 +156,8 @@ export function catchUpWriteInput(exam: ExamRow, missed: EventRow, at: Date): Ev
     max_snoozes: missed.max_snoozes,
     snooze_minutes: missed.snooze_minutes,
     passable: missed.passable,
+    alarm_level: missed.alarm_level ?? null,
+    skippable: missed.skippable ?? false,
     // A catch-up shows up the way the session it replaces did.
     show_in_calendar: missed.show_in_calendar ?? true,
     exam_id: exam.id,

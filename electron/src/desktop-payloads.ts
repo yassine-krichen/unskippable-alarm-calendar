@@ -36,6 +36,10 @@ const uuid = z.string().regex(/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i);
 const timestamp = z.iso.datetime({ offset: true });
 const smallInt = (min: number, max: number) => z.number().int().min(min).max(max);
 
+const alarmLevel = z.enum(['hard', 'normal', 'soft']);
+const MIN_VERSION_MAX = 200;
+const soundName = z.string().regex(/^[a-z0-9-]{1,32}$/);
+
 const prayerName = z.enum(['fajr', 'dhuhr', 'asr', 'maghrib', 'isha']);
 
 const eventSchema = z.object({
@@ -67,6 +71,12 @@ const eventSchema = z.object({
   // Calendar visibility is presentation only and never read here: a hidden alarm rings exactly like a visible one.
   // `.catch` makes a malformed value read as absent, so it can never cost an alarm its place in the schedule.
   show_in_calendar: z.boolean().optional().catch(undefined),
+  // Read by main's own refill to work out the level. A malformed value reads as absent (the default level), so it can
+  // never cost an alarm its place in the schedule.
+  exam_role: z.enum(['exam', 'session']).nullable().optional().catch(undefined),
+  alarm_level: alarmLevel.nullable().optional().catch(undefined),
+  skippable: z.boolean().optional().catch(undefined),
+  min_version: z.string().max(MIN_VERSION_MAX).nullable().optional().catch(undefined),
 }).refine((value) => (value.kind ?? 'normal') === 'normal' || (value.prayer ?? null) !== null, {
   message: 'a prayer event needs a prayer',
 });
@@ -101,6 +111,12 @@ const settingsSchema = z.object({
     .string()
     .regex(/^[a-z0-9-]{1,32}$/)
     .optional(),
+  levelSounds: z
+    .object({ hard: soundName.optional().catch(undefined), normal: soundName.optional().catch(undefined) })
+    .optional()
+    .catch(undefined),
+  // Unreadable reads as shown, not hidden: a privacy choice of this device, and never a reason to reject the push.
+  hideDetails: z.boolean().optional().catch(undefined),
   prayers_enabled: z.boolean().optional(),
   prayers_enabled_since: timestamp.nullable().optional(),
   latitude: z.number().min(-65).max(65).optional(),
@@ -226,6 +242,10 @@ const eventInfoSchema = z.object({
     .nullable(),
   kind: z.enum(['normal', 'prayer', 'pre_prayer']).optional(),
   prayer: prayerName.optional(),
+  // Unreadable reads as absent, which the engine treats as hard: it rings.
+  level: alarmLevel.optional().catch(undefined),
+  skippable: z.boolean().optional().catch(undefined),
+  minVersion: z.string().min(1).max(MIN_VERSION_MAX).optional().catch(undefined),
 });
 
 const occurrenceSchema = z

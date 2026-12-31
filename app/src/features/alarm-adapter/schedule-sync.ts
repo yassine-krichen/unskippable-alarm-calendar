@@ -21,7 +21,7 @@ import { useModesStore } from '@/features/modes/modes-store';
 import { usePassesStore } from '@/features/passes/passes-store';
 import { subscribeAppResume } from '@/lib/app-resume';
 import { reportScheduleProblem } from './schedule-problem';
-import { getPrayerSoundId, getSoundId, subscribeSoundId } from '@/features/settings/sound-preference';
+import { getNormalSoundId, getPrayerSoundId, getSoundId, subscribeSoundId } from '@/features/settings/sound-preference';
 import { useSettingsStore } from '@/features/settings/settings-store';
 
 const PUSH_DEBOUNCE_MS = 300;
@@ -44,7 +44,9 @@ interface ScheduleInputs {
   rules: ModeRuleRow[];
   activations: ModeActivationRow[];
   exams: ExamRow[];
+  /** The sound of hard alarms on this device. */
   sound: string;
+  normalSound: string;
   /** The prayer alarms' own sound on this device, or null when they use `sound`. */
   prayerSound: string | null;
 }
@@ -65,6 +67,7 @@ function sameInputs(a: ScheduleInputs, b: ScheduleInputs): boolean {
     a.activations === b.activations &&
     a.exams === b.exams &&
     a.sound === b.sound &&
+    a.normalSound === b.normalSound &&
     a.prayerSound === b.prayerSound
   );
 }
@@ -126,6 +129,7 @@ export function startScheduleSync({
       activations: useModesStore.getState().activations,
       exams: useExamsStore.getState().exams,
       sound: getSoundId(),
+      normalSound: getNormalSoundId(),
       prayerSound: getPrayerSoundId(),
     };
   };
@@ -159,6 +163,7 @@ export function startScheduleSync({
         settings: {
           ...inputs.settings,
           sound: inputs.sound,
+          levelSounds: { normal: inputs.normalSound },
           ...(inputs.prayerSound === null ? {} : { prayerSound: inputs.prayerSound }),
         },
         completions: inputs.misses.length === 0 ? inputs.completions : [...inputs.completions, ...inputs.misses],

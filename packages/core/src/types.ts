@@ -1,3 +1,4 @@
+import type { FocusStatus, WaitingAnswer } from './focus';
 import type { HolidaySettings } from './holidays';
 
 export type RepeatUnit = 'none' | 'hour' | 'day' | 'week' | 'month' | 'year';
@@ -10,6 +11,9 @@ export type CompletionStatus = 'done' | 'skipped_cheat';
  * columns (roadmap v2, phase 3b). Everything else is a 'normal' alarm.
  */
 export type EventKind = 'normal' | 'prayer' | 'pre_prayer';
+
+/** How much an alarm insists; see alarm-levels.ts. */
+export type AlarmLevel = 'hard' | 'normal' | 'soft';
 
 export type PrayerName = 'fajr' | 'dhuhr' | 'asr' | 'maghrib' | 'isha';
 
@@ -70,6 +74,12 @@ export interface EventRow {
    * it again. Null or absent for an alarm made in the app. The app never sets or shows it, and an edit keeps it.
    */
   agent_key?: string | null;
+  /** Chosen level. Null or absent means the default for what the alarm is (alarmLevelOf). */
+  alarm_level?: AlarmLevel | null;
+  /** "Fine to skip": one tap, no reason, no effect on the score. Absent means false. */
+  skippable?: boolean;
+  /** The smallest version that still counts, like "10 minutes"; doing it is a partial completion. */
+  min_version?: string | null;
 }
 
 /** The two kinds of alarm an exam owns (roadmap v2, phase 4). Both are one-off 'normal' events. */
@@ -104,6 +114,10 @@ export interface CompletionRow {
   status: CompletionStatus;
   snoozes_used: number;
   done_at: string;
+  /** How much of it was done: 25, 50, 75 or 100. Absent means 100 (every row from before partial completion). */
+  percent?: number;
+  /** Why it was not all of it. */
+  partial_reason?: string | null;
 }
 
 /** An occurrence the person said they did not do, and why (table misses). */
@@ -189,6 +203,8 @@ export interface Settings extends Partial<PrayerSettings>, Partial<ModeSettings>
   refire_seconds: number;
   pass_cap: number;
   grace_minutes: number;
+  /** 'yyyy-MM-dd': scores, streaks and ranks count from here; null counts everything. See statsStartOf. */
+  stats_start?: string | null;
 }
 
 export interface PassWallet {
@@ -236,6 +252,10 @@ export interface AlarmSettings extends Settings {
    * device), also per device. Absent means the prayer alarms use `sound`.
    */
   prayerSound?: string;
+  /** Sound per level, per device. A level left out uses `sound`. */
+  levelSounds?: { hard?: string; normal?: string };
+  /** Per device: the alarm screen and notifications say "Alarm" instead of the title and notes. */
+  hideDetails?: boolean;
 }
 
 /**
@@ -292,6 +312,12 @@ export interface ScheduleEventInfo {
   /** Set for a prayer or pre-prayer alarm; absent for a normal one. */
   kind?: EventKind;
   prayer?: PrayerName;
+  /** Absent (a push from before levels) is treated as 'hard': the engine must never hold back an alarm by mistake. */
+  level?: AlarmLevel;
+  /** True when the person can skip it with one tap (marked "fine to skip", or soft). */
+  skippable?: boolean;
+  /** The alarm's minimum version, offered next to the reasons. */
+  minVersion?: string;
 }
 
 /**
@@ -369,6 +395,13 @@ export interface AlarmAdapter {
   getPendingDoneOccurrences(): Promise<string[]>;
   getPermissionStatus(): Promise<PermissionStatus>;
   openPermissionSettings(): Promise<void>;
+  /** Focus mode and the waiting list of this device's engine; null where there is no engine (the browser). */
+  getFocusStatus(): Promise<FocusStatus | null>;
+  /** Starts (or replaces) a focus session; null minutes means until stopped. */
+  startFocus(minutes: number | null): Promise<void>;
+  stopFocus(): Promise<void>;
+  /** Answers one waiting item. False when it is no longer waiting. */
+  answerWaiting(occurrenceId: string, answer: WaitingAnswer): Promise<boolean>;
 }
 
 /** The four built-in modes; Normal is the absence of a mode, not a row. */

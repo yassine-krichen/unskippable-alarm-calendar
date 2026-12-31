@@ -855,3 +855,32 @@ mirror (step 10) and the app code must follow these.
 - **Month is our own grid**, not FullCalendar: everyday routine gets no mark, the tapped day is listed below.
 - **Weather is Open-Meteo** (no key), for the location in Settings; advice is computed in the app, and the Android
   widget only prints what the app stored for each day.
+
+## 2026-12-31: v0.4, phase 1, calmer alarms
+
+- **An alarm's level is a nullable column with a default in core.** `events.alarm_level` null means "the default for what
+  it is" (`alarmLevelOf`): prayers, exam alarms and titles with "wake" are hard, naps soft, the rest normal. The migration
+  writes the default into existing rows with the same patterns. Nullable, so a row an older app writes gets a sensible
+  level instead of a wrong one.
+- **An unknown level rings like hard.** An engine that gets a schedule without levels (an older push) or with one it cannot
+  read must err on the loud side. Focus mode therefore holds only what is known to be normal or soft.
+- **Prayers are never "fine to skip"**, whatever the row says, and one with a prayer window rings through focus.
+- **A free skip is a `misses` row with the reason `skipped`.** No new table, and older apps already read misses. It excuses
+  only an alarm that is skippable or soft; on any other alarm the same row counts as missed.
+- **A soft alarm is never missed.** Unanswered it is excused, so it cannot lower a score or break a streak.
+- **Focus mode belongs to one device's engine** and is not synced, so it works offline and with the app closed. A focus
+  nobody stops ends by itself after 12 hours. What it held stays answerable for 24 hours, and a newer ring of the same
+  alarm replaces the older one in the list.
+- **Silence while deciding is an engine state, not a player pause.** Opening the reasons, "Other" or the Later options tells
+  the engine; it goes quiet for at most 60 seconds, each further choice starts that minute again, and then the sound comes
+  back from its quiet start. The prayer Later buttons moved behind one "Later" button for this.
+- **Volume ramps are linear:** hard alarms go from 30% to full in 30 seconds, normal ones from 12% in 60 seconds.
+- **Four new melodies (Dawn, Harbor, Lantern, Meadow), synthesised by `scripts/generate-sounds.mjs`.** The old bell, chime and
+  pulse stay as loud choices. A sound chosen before v0.4 now applies to hard alarms.
+- **Optional columns are found missing at run time** (`OptionalColumns` in core): the app, the desktop's uploader and the CLI
+  retry without a column the database does not have, and the app hides its controls. So the app can be installed before
+  `supabase db push`.
+- **`level` and `skippable` left out of a CLI plan keep what the alarm has**, unlike the other fields, so a plan written
+  before v0.4 does not undo a level chosen in the app.
+- **CI runs the migrations against a plain Postgres** with a small stand-in for the Supabase roles and `auth`
+  (`supabase/tests/local-setup.sql`), so row level security is tested without any project or secret.

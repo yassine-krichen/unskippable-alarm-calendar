@@ -13,6 +13,8 @@ data class EngineSettings(
     val refireSeconds: Int,
     val sound: String?,
     val prayerSound: String?,
+    /** The alarm screen and notifications say "Alarm" instead of the title and notes. */
+    val hideDetails: Boolean = false,
 )
 
 data class UnloggedLabel(val id: String, val label: String)
@@ -44,6 +46,10 @@ data class EventInfo(
     val soundId: String?,
     val kind: String?,
     val prayer: String?,
+    /** See [Level]; null rings like a hard one. */
+    val level: String? = null,
+    val skippable: Boolean = false,
+    val minVersion: String? = null,
 )
 
 class Schedule(
@@ -84,10 +90,55 @@ class OccurrenceState(
     var windowEndMs: Long? = null,
     /** True once Can't now quieted it until the last call: the next Can't now gives the prayer up. */
     var lastCall: Boolean = false,
+    var level: String? = null,
+    var skippable: Boolean = false,
+    var minVersion: String? = null,
+    /** Silent until then because a choice is open on the alarm screen. Null while it sounds. */
+    var quietUntilMs: Long? = null,
+    /** When the current stretch of sound started, where the volume ramp begins. */
+    var soundFromMs: Long? = null,
 ) {
     val occurrenceId: String get() = "$eventId@$occurrenceAt"
     val occurrenceAtMs: Long get() = Instants.parse(occurrenceAt) ?: 0L
+    val isSkippable: Boolean get() = skippable || level == Level.SOFT
 }
+
+/** An alarm that did not ring out loud and waits to be answered: a soft one, or one focus mode held. */
+class WaitingItem(
+    val eventId: String,
+    val occurrenceAt: String,
+    val title: String,
+    val notes: String?,
+    val level: String,
+    val skippable: Boolean,
+    /** [SOURCE_SOFT] or [SOURCE_FOCUS]. */
+    val source: String,
+    val kind: String?,
+    val minVersion: String?,
+    val userId: String,
+    val snoozesUsed: Int,
+    val maxSnoozes: Int,
+    val snoozeMinutes: Int,
+    val soundId: String?,
+    /** The person has been told about it (a notification). */
+    var announced: Boolean = false,
+) {
+    val occurrenceId: String get() = "$eventId@$occurrenceAt"
+    val occurrenceAtMs: Long get() = Instants.parse(occurrenceAt) ?: 0L
+
+    companion object {
+        const val SOURCE_SOFT = "soft"
+        const val SOURCE_FOCUS = "focus"
+    }
+}
+
+/** A running focus session. `endsAtMs` is always set: an open-ended one ends by itself after 12 hours. */
+class FocusSession(
+    val startedAtMs: Long,
+    var endsAtMs: Long,
+    var openEnded: Boolean,
+    val held: MutableList<WaitingItem> = mutableListOf(),
+)
 
 /** A completion row as the app upserts it into Supabase (snake_case keys in JSON). */
 data class Completion(
@@ -101,6 +152,8 @@ data class Completion(
     /** Set only for a "didn't do it" (status [EngineCore.STATUS_NOT_DONE]). */
     val reason: String? = null,
     val note: String? = null,
+    /** Set only for a partial completion. */
+    val percent: Int? = null,
 )
 
 /** Everything except the schedule that must survive a process death. */
@@ -112,6 +165,9 @@ class EngineState(
     /** Occurrence ids known to be completed (on this or any device), kept for 7 days. */
     var knownCompletions: MutableList<String> = mutableListOf(),
     var lastHorizonNoticeAtMs: Long = 0L,
+    var focus: FocusSession? = null,
+    /** Soft alarms and what focus held, until answered. */
+    val waiting: MutableList<WaitingItem> = mutableListOf(),
 )
 
 /** What the alarm screen shows. */
@@ -133,4 +189,12 @@ data class AlarmView(
     val cantNow: String? = null,
     val windowEndMs: Long? = null,
     val lastCallAtMs: Long? = null,
+    val level: String = Level.HARD,
+    /** One tap on Skip ends it without a reason. */
+    val skippable: Boolean = false,
+    /** Offered next to the reasons: doing this much counts as partly done. */
+    val minVersion: String? = null,
+    val soundFromMs: Long = 0L,
+    /** Silent until then (a choice is open); null while it sounds. */
+    val quietUntilMs: Long? = null,
 )

@@ -20,6 +20,8 @@ const EVENT_RESTORE_COLUMNS = [
   'color',
   'active',
   'show_in_calendar',
+  'alarm_level',
+  'skippable',
   'agent_key',
 ] as const;
 

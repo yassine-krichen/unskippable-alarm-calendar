@@ -28,6 +28,7 @@ import { useUpdateStore } from '@/features/updates/update-store';
 import { useIsPhoneLayout } from '@/hooks/use-media-query';
 import { detectPlatform } from '@/lib/platform';
 
+import { AlarmSoundFields } from './alarm-sound-fields';
 import { holidayFormToPatch, holidayFormValues } from './holiday-settings';
 import { HolidaySettingsSection } from './holiday-settings-section';
 import { prayerFormToPatch, prayerFormValues } from './prayer-settings';
@@ -35,7 +36,6 @@ import { PrayerSettingsSection } from './prayer-settings-section';
 import {
   GRACE_OPTIONS,
   REFIRE_OPTIONS,
-  SOUND_OPTIONS,
   WEEK_START_OPTIONS,
   listTimeZones,
   minutes,
@@ -46,7 +46,6 @@ import {
   type SettingsFormValues,
 } from './settings-options';
 import { saveSettings, useSettingsStore } from './settings-store';
-import { getSoundId, setSoundId as saveSoundId } from './sound-preference';
 
 function labelFor(options: readonly Option[], value: number): string {
   return options.find((option) => option.value === value)?.label ?? String(value);
@@ -64,7 +63,6 @@ export function SettingsPage() {
   const platform = detectPlatform();
   const updateAvailable = useUpdateStore((state) => state.latest !== null);
   const [signingOut, setSigningOut] = useState(false);
-  const [soundId, setSoundId] = useState(getSoundId);
   const desktop = platform === 'electron' ? window.desktopApi : undefined;
   // Null until the desktop app answers; the switch stays disabled meanwhile.
   const [autostart, setAutostart] = useState<boolean | null>(null);
@@ -136,13 +134,6 @@ export function SettingsPage() {
     const result = await signOut();
     setSigningOut(false);
     if (result.error !== null) toast.error("Couldn't sign out. Check your connection and try again.");
-  }
-
-  function onSoundChange(next: string): void {
-    setSoundId(next);
-    if (!saveSoundId(next)) {
-      toast.error("Couldn't remember the sound on this device. The browser blocked storage.");
-    }
   }
 
   async function onAutostartChange(next: boolean): Promise<void> {
@@ -307,30 +298,7 @@ export function SettingsPage() {
               )}
             />
 
-            <Field>
-              <FieldLabel htmlFor="settings-sound">Alarm sound</FieldLabel>
-              <Select
-                value={soundId}
-                items={SOUND_OPTIONS.map((option) => ({ value: option.id, label: option.label }))}
-                onValueChange={(next) => {
-                  if (typeof next === 'string') onSoundChange(next);
-                }}
-              >
-                <SelectTrigger id="settings-sound" className="w-full">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {SOUND_OPTIONS.map((option) => (
-                    <SelectItem key={option.id} value={option.id}>
-                      {option.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              <FieldDescription>
-                Remembered on this device only.
-              </FieldDescription>
-            </Field>
+            <AlarmSoundFields />
           </FieldGroup>
         </FieldSet>
 

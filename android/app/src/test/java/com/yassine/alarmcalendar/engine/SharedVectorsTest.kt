@@ -46,7 +46,19 @@ class SharedVectorsTest(private val name: String, private val scenario: JSONObje
             val where = "$name @ ${step.getString("at")}"
             rig.advanceTo(Instants.parse(step.getString("at"))!!)
             step.optJSONObject("push")?.let { push(rig, it, settings) }
-            if (step.has("action")) {
+            if (step.optString("action") == "focusStart") {
+                rig.runtime.startFocus(if (step.isNull("minutes")) null else step.getInt("minutes"))
+            } else if (step.optString("action") == "focusStop") {
+                rig.runtime.stopFocus()
+            } else if (step.optString("action") == "answer") {
+                val id = rig.runtime.waiting().first { it.eventId == idOf(step.getString("event")) }.occurrenceId
+                when (step.getString("how")) {
+                    "done" -> rig.runtime.answerWaitingDone(id)
+                    "skip" -> rig.runtime.answerWaitingSkip(id)
+                    "move" -> rig.runtime.answerWaitingMove(id, step.getInt("minutes"))
+                    else -> error("unknown answer")
+                }
+            } else if (step.has("action")) {
                 val eventId = idOf(step.getString("event"))
                 val id = rig.runtime.activeRinging().firstOrNull { it.occurrenceId.startsWith(eventId) }?.occurrenceId ?: "$eventId@none"
                 when (step.getString("action")) {
@@ -58,6 +70,9 @@ class SharedVectorsTest(private val name: String, private val scenario: JSONObje
                         id,
                         if (step.has("variant")) step.getString("variant") else rig.runtime.activeRinging().firstOrNull { it.occurrenceId == id }?.cantNow ?: EngineCore.CANT_NOW_UNTIL_LAST_CALL,
                     )
+                    "skip" -> rig.runtime.skip(id, step.getString("reason"), null)
+                    "doneMinimum" -> rig.runtime.doneMinimum(id)
+                    "decide" -> rig.runtime.deciding(id, step.getBoolean("open"))
                     else -> error("unknown action")
                 }
             }
@@ -71,13 +86,21 @@ class SharedVectorsTest(private val name: String, private val scenario: JSONObje
                     val choices = buildString {
                         if (row?.has("laterMinutes") == true) append("|later=").append(it.laterMinutes)
                         if (row?.has("cantNow") == true) append("|cantNow=").append(it.cantNow)
+                        if (row?.has("level") == true) append("|level=").append(it.level)
+                        if (row?.has("quiet") == true) append("|quiet=").append(it.quietUntilMs != null)
+                        if (row?.has("soundFrom") == true) append("|soundFrom=").append(Instants.format(it.soundFromMs))
+                        if (row?.has("shownTitle") == true) append("|shownTitle=").append(it.title)
                     }
-                    "$key|${it.occurrenceAt}|${it.title}|${it.snoozesLeft}|${it.snoozeLabel}|${it.snoozeNotice != null}$choices"
+                    "$key|${it.occurrenceAt}|${if (row?.has("shownTitle") == true) row.getString("title") else it.title}|${it.snoozesLeft}|${it.snoozeLabel}|${it.snoozeNotice != null}$choices"
                 }.sorted()
                 val expected = named.values.map { r ->
                     val choices = buildString {
                         if (r.has("laterMinutes")) append("|later=").append(if (r.isNull("laterMinutes")) null else r.getJSONArray("laterMinutes").let { a -> (0 until a.length()).map(a::getInt) })
                         if (r.has("cantNow")) append("|cantNow=").append(if (r.isNull("cantNow")) null else r.getString("cantNow"))
+                        if (r.has("level")) append("|level=").append(r.getString("level"))
+                        if (r.has("quiet")) append("|quiet=").append(r.getBoolean("quiet"))
+                        if (r.has("soundFrom")) append("|soundFrom=").append(r.getString("soundFrom"))
+                        if (r.has("shownTitle")) append("|shownTitle=").append(r.getString("shownTitle"))
                     }
                     "${r.getString("event")}|${r.getString("at")}|${r.getString("title")}|${r.getInt("snoozesLeft")}|${if (r.isNull("snoozeLabel")) null else r.getString("snoozeLabel")}|${r.getBoolean("noticeShown")}$choices"
                 }.sorted()
@@ -87,16 +110,31 @@ class SharedVectorsTest(private val name: String, private val scenario: JSONObje
                 val expectedArray = step.getJSONArray("pending")
                 // doneAt is compared only for a row that names it.
                 val named = (0 until expectedArray.length()).map { expectedArray.getJSONObject(it) }
+                // So are record (done, or the miss reason) and percent.
                 val withDoneAt = named.any { it.has("doneAt") }
-                val actual = rig.runtime.peekCompletions()
-                    .map { "${keyOf(it.eventId)}|${it.occurrenceAt}|${it.snoozesUsed}${if (withDoneAt) "|${it.doneAt}" else ""}" }.sorted()
+                val withRecord = named.any { it.has("record") }
+                val withPercent = named.any { it.has("percent") }
+                val actual = rig.runtime.peekCompletions().map {
+                    val record = if (it.status == EngineCore.STATUS_NOT_DONE) it.reason else it.status
+                    "${keyOf(it.eventId)}|${it.occurrenceAt}|${it.snoozesUsed}${if (withDoneAt) "|${it.doneAt}" else ""}" +
+                        "${if (withRecord) "|$record" else ""}${if (withPercent) "|${it.percent}" else ""}"
+                }.sorted()
                 val expected = named.map { p ->
-                    "${p.getString("event")}|${p.getString("at")}|${p.getInt("snoozesUsed")}${if (withDoneAt) "|${p.optString("doneAt")}" else ""}"
+                    "${p.getString("event")}|${p.getString("at")}|${p.getInt("snoozesUsed")}${if (withDoneAt) "|${p.optString("doneAt")}" else ""}" +
+                        "${if (withRecord) "|${p.getString("record")}" else ""}${if (withPercent) "|${p.opt("percent")}" else ""}"
                 }.sorted()
                 assertEquals(where, expected, actual)
             }
+            if (step.has("waiting")) assertEquals("$where waiting", keys(step.getJSONArray("waiting")), rig.runtime.waiting().map { keyOf(it.eventId) }.sorted())
+            if (step.has("held")) assertEquals("$where held", keys(step.getJSONArray("held")), rig.runtime.focus()?.held.orEmpty().map { keyOf(it.eventId) }.sorted())
+            if (step.has("focusEndsAt")) {
+                val expected = if (step.isNull("focusEndsAt")) null else step.getString("focusEndsAt")
+                assertEquals("$where focus", expected, rig.runtime.focus()?.let { Instants.format(it.endsAtMs) })
+            }
         }
     }
+
+    private fun keys(array: JSONArray): List<String> = (0 until array.length()).map(array::getString).sorted()
 
     private fun push(rig: Rig, list: JSONObject, settings: JSONObject) {
         val occurrences = list.getJSONArray("occurrences")
@@ -120,14 +158,16 @@ class SharedVectorsTest(private val name: String, private val scenario: JSONObje
         val eventInfo = JSONObject()
         for (key in info.keys()) {
             val i = info.getJSONObject(key)
-            eventInfo.put(idOf(key), Fixtures.info(i.getString("title"), i.getInt("maxSnoozes"), i.getInt("snoozeMinutes")))
+            val built = Fixtures.info(i.getString("title"), i.getInt("maxSnoozes"), i.getInt("snoozeMinutes"))
+            for (field in listOf("level", "skippable", "minVersion")) if (i.has(field)) built.put(field, i.get(field))
+            eventInfo.put(idOf(key), built)
         }
         val payload = JSONObject()
             .put("version", 2)
             .put("generatedAt", Instants.format(rig.now))
             .put("horizonEnd", Instants.format(rig.now + 60 * Instants.MS_PER_DAY))
             .put("truncated", false)
-            .put("settings", Fixtures.settings(settings.getInt("grace_minutes"), settings.getInt("refire_seconds")))
+            .put("settings", Fixtures.settings(settings.getInt("grace_minutes"), settings.getInt("refire_seconds")).put("hideDetails", settings.optBoolean("hideDetails", false)))
             .put("occurrences", JSONArray(built.sortedBy { Instants.parse(it.getString("at")) }))
             .put("eventInfo", eventInfo)
         val result = rig.runtime.setSchedule(payload)

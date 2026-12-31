@@ -1,7 +1,8 @@
 import {
   computeHabitsReport,
+  habitRecords,
   isHabit,
-  withoutMissed,
+  statsStartOf,
   type HabitEvent,
   type HabitsReport,
 } from '@alarm-calendar/core';
@@ -51,11 +52,11 @@ export function useHabitsReport(): HabitsView | null {
     const { covered, pending } = partitionByCoverage(events.filter(isHabit), coverage);
     const report = computeHabitsReport(
       covered,
-      // A Done later marked "didn't do it" scores as a miss.
-      withoutMissed(completions, misses),
+      // A Done later marked "didn't do it" scores as a miss; a free skip is left out.
+      habitRecords(completions, misses),
       cheatDays,
       // The whole row: prayers are scored from the prayer times in it.
-      settings,
+      { ...settings, stats_start: statsStartOf(settings) },
       now,
       // Occurrences a mode paused are left out of the score (Sick, Vacation ...).
       modes

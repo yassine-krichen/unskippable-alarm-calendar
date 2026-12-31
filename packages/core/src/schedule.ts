@@ -1,3 +1,4 @@
+import { alarmLevelOf, isFreelySkippable } from './alarm-levels';
 import { MAX_SHIFT_MS, applyModesToInstants, buildModeTimeline } from './modes';
 import { eventKindOf, eventOccurrencesBetween, prayerDayKey } from './occurrences';
 import {
@@ -67,7 +68,7 @@ export interface ExpandScheduleInput {
   events: readonly EventRow[];
   /** 'yyyy-MM-dd' in the user's timezone. */
   cheatDays: readonly string[];
-  settings: Pick<AlarmSettings, 'timezone' | 'grace_minutes' | 'sound' | 'prayerSound'> &
+  settings: Pick<AlarmSettings, 'timezone' | 'grace_minutes' | 'sound' | 'prayerSound' | 'levelSounds'> &
     Partial<PrayerSettings> &
     Partial<ModeSettings>;
   /**
@@ -120,7 +121,6 @@ export function expandSchedule(input: ExpandScheduleInput): ExpandedSchedule {
     nowMs - Math.min(settings.grace_minutes, MAX_LOOKBACK_MINUTES) * MS_PER_MINUTE
   );
   const requestedEndMs = nowMs + horizonDays * MS_PER_DAY;
-  const soundId = settings.sound ?? null;
   const completedIds = completedOccurrenceIds(completions);
   const modes = buildModeTimeline(input.modes, settings);
 
@@ -161,7 +161,7 @@ export function expandSchedule(input: ExpandScheduleInput): ExpandedSchedule {
       }
       if (prayerConfig === null) continue;
     }
-    eventInfo[event.id] = eventInfoOf(event, soundId, settings.prayerSound ?? soundId, prayerConfig);
+    eventInfo[event.id] = eventInfoOf(event, settings, prayerConfig);
 
     let instants: Date[];
     // A shifted occurrence's original instant may lie outside the window while its new one is inside.
@@ -298,28 +298,31 @@ function modeConfigSnapshot(modes: ModeConfig): ModeConfig {
 
 function eventInfoOf(
   event: EventRow,
-  soundId: string | null,
-  prayerSoundId: string | null,
+  sounds: Pick<AlarmSettings, 'sound' | 'prayerSound' | 'levelSounds'>,
   prayerConfig: PrayerConfig | null
 ): ScheduleEventInfo {
   const kind = eventKindOf(event);
-  if (kind === 'normal' || prayerConfig === null) {
-    return {
-      title: event.title,
-      notes: event.notes,
-      maxSnoozes: event.max_snoozes,
-      snoozeMinutes: event.snooze_minutes,
-      soundId,
-    };
-  }
-  return {
+  const level = alarmLevelOf(event);
+  const levelSound = level === 'soft' ? undefined : sounds.levelSounds?.[level];
+  const minVersion = event.min_version?.trim();
+  const info: ScheduleEventInfo = {
     title: event.title,
     notes: event.notes,
+    maxSnoozes: event.max_snoozes,
+    snoozeMinutes: event.snooze_minutes,
+    soundId: levelSound ?? sounds.sound ?? null,
+    level,
+    ...(isFreelySkippable(event) ? { skippable: true } : {}),
+    ...(minVersion ? { minVersion } : {}),
+  };
+  if (kind === 'normal' || prayerConfig === null) return info;
+  return {
+    ...info,
     // The snooze rules of the prayer alarms are one setting, not a per-row choice.
     maxSnoozes: prayerConfig.maxSnoozes,
     snoozeMinutes: prayerConfig.snoozeMinutes,
     // The prayer itself may use another sound (a takbir recording); its reminder is a plain alarm.
-    soundId: kind === 'prayer' ? prayerSoundId : soundId,
+    soundId: (kind === 'prayer' ? sounds.prayerSound : undefined) ?? info.soundId,
     kind,
     ...(event.prayer ? { prayer: event.prayer } : {}),
   };

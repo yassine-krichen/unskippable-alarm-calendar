@@ -32,6 +32,7 @@ object AlarmController {
         AlarmScheduler.scheduleNext(context, runtime.nextTriggerAt())
         updateHorizon(context)
         syncService(context)
+        Notifications.syncWaiting(context, runtime.waiting(), runtime.takeUnannounced(), runtime.settings()?.hideDetails == true)
     }
 
     fun done(context: Context, occurrenceId: String) {
@@ -60,6 +61,38 @@ object AlarmController {
     fun cantNow(context: Context, occurrenceId: String, shown: String) {
         AlarmHost.runtime(context).cantNow(occurrenceId, shown)
         afterChange(context)
+    }
+
+    /** The alarm's minimum version was done: counts as partly done. */
+    fun doneMinimum(context: Context, occurrenceId: String) {
+        AlarmHost.runtime(context).doneMinimum(occurrenceId)
+        afterChange(context)
+    }
+
+    /** A choice opened on the alarm screen (silence for up to a minute) or was left again (sound from the quiet start). */
+    fun deciding(context: Context, occurrenceId: String, open: Boolean) {
+        AlarmHost.runtime(context).deciding(occurrenceId, open)
+        afterChange(context)
+    }
+
+    fun startFocus(context: Context, minutes: Int?): Boolean = AlarmHost.runtime(context).startFocus(minutes).also { afterChange(context) }
+
+    fun stopFocus(context: Context) {
+        AlarmHost.runtime(context).stopFocus()
+        afterChange(context)
+    }
+
+    /** Answers a waiting item (`kind`: done, skip or move). False when it is no longer waiting. */
+    fun answerWaiting(context: Context, occurrenceId: String, kind: String, minutes: Int): Boolean {
+        val runtime = AlarmHost.runtime(context)
+        val answered = when (kind) {
+            "done" -> runtime.answerWaitingDone(occurrenceId)
+            "skip" -> runtime.answerWaitingSkip(occurrenceId)
+            "move" -> runtime.answerWaitingMove(occurrenceId, minutes)
+            else -> false
+        }
+        afterChange(context)
+        return answered
     }
 
     /** The alarm screen went away without Done or Snooze: ring again after the refire delay. */

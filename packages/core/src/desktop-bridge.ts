@@ -1,5 +1,6 @@
+import type { FocusStatus, WaitingAnswer } from './focus';
 import type { CantNowChoice } from './prayer-times';
-import type { EngineRecord, EventKind, SchedulePayload } from './types';
+import type { AlarmLevel, EngineRecord, EventKind, SchedulePayload } from './types';
 
 /**
  * Types shared by the Electron main process, its preload scripts and the React
@@ -26,6 +27,16 @@ export interface AlarmView {
    * Can't now instead of the snooze button, and `snoozeLabel` / `snoozeNotice` are null.
    */
   prayerChoices?: PrayerChoices;
+  /** Absent means 'hard'. Decides how the sound rises (alarmVolumeAt). */
+  level?: AlarmLevel;
+  /** One tap on Skip ends it without a reason. */
+  skippable?: boolean;
+  /** Offered next to the reasons: doing this much counts as partly done. */
+  minVersion?: string;
+  /** ISO 8601: when the current stretch of sound started, i.e. where the volume ramp begins. */
+  soundFrom: string;
+  /** ISO 8601 while a choice is open: silent until then. Null while it sounds. */
+  quietUntil: string | null;
 }
 
 /** What the alarm screen of a prayer with a window offers (see prayerDeferralChoices). */
@@ -84,6 +95,13 @@ export interface AlarmApi {
   readCustomSound(occurrenceId: string): Promise<CustomSoundData | null>;
   /** "I can't do it": ends the alarm and records why. */
   skip(occurrenceId: string, reason: string, note: string | null): Promise<ActionResult>;
+  /** The minimum version was done: ends the alarm as a partial completion. */
+  doneMinimum(occurrenceId: string): Promise<ActionResult>;
+  /**
+   * A choice opened (`open`) or was left again: the alarm goes silent for up to DECISION_SILENCE_MS, or sounds again
+   * from its quiet start. Returns the updated view.
+   */
+  deciding(occurrenceId: string, open: boolean): Promise<AlarmView | null>;
 }
 
 /** How many rows main refused from one schedule push; all zero when everything was accepted. */
@@ -144,6 +162,10 @@ export interface DesktopApi {
    * renderer can never make it open anything else.
    */
   openReleasePage(): Promise<void>;
+  getFocusStatus(): Promise<FocusStatus>;
+  startFocus(minutes: number | null): Promise<void>;
+  stopFocus(): Promise<void>;
+  answerWaiting(occurrenceId: string, answer: WaitingAnswer): Promise<boolean>;
 }
 
 /** What main found out about updates; `available` is only ever returned for a version newer than the installed one. */

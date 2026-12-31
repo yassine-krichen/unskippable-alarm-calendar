@@ -25,6 +25,17 @@ class EngineCore(
         const val FALLBACK_REFIRE_SECONDS = 120
         const val STATUS_NOT_DONE = "not_done"
         const val MISS_NOTE_MAX = 500
+        /** Recorded when something that is fine to skip was skipped (SKIPPED_REASON in core). */
+        const val SKIPPED_REASON = "skipped"
+        /** What doing the minimum version counts as (MIN_VERSION_PERCENT in core). */
+        const val MIN_VERSION_PERCENT = 50
+        /** A focus nobody ends stops by itself after this long (MAX_OPEN_FOCUS_MS in core). */
+        const val MAX_OPEN_FOCUS_MS = 12 * 60 * Instants.MS_PER_MINUTE
+        const val WAITING_RETENTION_MS = Instants.MS_PER_DAY
+        const val MAX_MOVE_MINUTES = 24 * 60
+
+        /** What is shown instead of a title when the person hides details on the alarm screen. */
+        fun hiddenTitle(kind: String?): String = if (kind == "prayer" || kind == "pre_prayer") "Prayer" else "Alarm"
         /** Floor of the grace window, so an on-time alarm that is delivered slightly late still rings. */
         const val DELIVERY_TOLERANCE_MS = 60_000L
         /** Fewer days of horizon than this and the user is asked to open the app (the engine cannot expand recurrences). */
@@ -102,6 +113,9 @@ class EngineCore(
         // neither is one whose event info was unusable in this push (the key says it still exists).
         val gone = state.occurrences.filter { !next.eventInfo.containsKey(it.eventId) && it.eventId !in retainedEventIds }
         state.occurrences.removeAll(gone.toSet())
+        val isGone = { item: WaitingItem -> !next.eventInfo.containsKey(item.eventId) && item.eventId !in retainedEventIds }
+        state.waiting.removeAll(isGone)
+        state.focus?.held?.removeAll(isGone)
         refreshStatesFromSchedule(next)
         state.handledThrough.keys.retainAll(next.eventInfo.keys + retainedEventIds)
         return SetResult(gone.map { it.occurrenceId })
@@ -124,6 +138,9 @@ class EngineCore(
             s.snoozeMinutes = info.snoozeMinutes
             s.soundId = info.soundId
             s.kind = info.kind
+            s.level = info.level
+            s.skippable = info.skippable
+            s.minVersion = info.minVersion
         }
     }
 
@@ -166,10 +183,14 @@ class EngineCore(
     fun evaluate(now: Long): Boolean {
         // First: a prayer whose time is over must not ring or wake again, whatever else is due.
         val closed = closeExpiredPrayerWindows(now)
+        // Before anything rings, so an alarm due at the very end of a focus session rings instead of being held.
+        val focusEnded = endFocusIfOver(now)
         val woke = wakeWaitingOccurrences(now)
         val rang = ringDueOccurrences(now)
+        val resumed = resumeAfterSilence(now)
+        val settled = settleWaiting(now)
         if (woke || rang) log("scheduler.evaluated", emptyMap())
-        return closed || woke || rang
+        return closed || focusEnded || woke || rang || resumed || settled
     }
 
     /**
@@ -191,6 +212,17 @@ class EngineCore(
             .sortedWith(compareBy<OccurrenceState> { it.occurrenceAtMs }.thenBy { it.eventId })
 
     fun viewOf(s: OccurrenceState, now: Long): AlarmView {
+        val view = choicesOf(s, now).copy(
+            level = s.level ?: Level.HARD,
+            skippable = s.isSkippable,
+            minVersion = s.minVersion,
+            soundFromMs = s.soundFromMs ?: s.occurrenceAtMs,
+            quietUntilMs = s.quietUntilMs,
+        )
+        return if (schedule?.settings?.hideDetails == true) view.copy(title = hiddenTitle(s.kind), notes = null) else view
+    }
+
+    private fun choicesOf(s: OccurrenceState, now: Long): AlarmView {
         val windowEnd = s.windowEndMs
         // A prayer with a window offers Later / Can't now instead of snoozes.
         if (windowEnd != null) {
@@ -212,52 +244,204 @@ class EngineCore(
     /** Records a pending completion and ends the occurrence. False if it was not ringing. */
     fun done(occurrenceId: String, now: Long): Boolean {
         val s = findRingingState(occurrenceId) ?: return false
-        val completion = Completion(
-            id = newId(),
-            userId = s.userId,
-            eventId = s.eventId,
-            occurrenceAt = s.occurrenceAt,
-            status = "done",
-            snoozesUsed = s.snoozesUsed,
-            doneAt = Instants.format(now),
-        )
-        // Upserts are keyed by (event_id, occurrence_at), so keep one pending row per key.
-        state.pendingCompletions.removeAll { it.eventId == completion.eventId && it.occurrenceAt == completion.occurrenceAt }
-        state.pendingCompletions.add(completion)
-        // Known at once, so the drain below cannot make this occurrence ring again after a stale push.
-        mergeKnownCompletions(listOf(s.occurrenceId), now)
+        recordDone(s.userId, s.eventId, s.occurrenceAt, s.snoozesUsed, null, now)
         state.occurrences.remove(s)
-        advanceHandledThrough(s.eventId, s.occurrenceAtMs)
         log("alarm.done", mapOf("occurrenceId" to occurrenceId, "snoozesUsed" to s.snoozesUsed))
+        evaluate(now)
+        return true
+    }
+
+    /** The alarm's minimum version was done: a partial completion. False if it was not ringing or has none. */
+    fun doneMinimum(occurrenceId: String, now: Long): Boolean {
+        val s = findRingingState(occurrenceId) ?: return false
+        if (s.minVersion == null) return false
+        recordDone(s.userId, s.eventId, s.occurrenceAt, s.snoozesUsed, MIN_VERSION_PERCENT, now)
+        state.occurrences.remove(s)
+        log("alarm.done_minimum", mapOf("occurrenceId" to occurrenceId))
         evaluate(now)
         return true
     }
 
     /**
      * "I can't do it": ends the occurrence and queues the reason (table misses, uploaded by the app). Nothing rings
-     * again for it. False if it was not ringing.
+     * again for it. False if it was not ringing, or it is a free skip of an alarm that is not skippable.
      */
     fun skip(occurrenceId: String, reason: String, note: String?, now: Long): Boolean {
         val s = findRingingState(occurrenceId) ?: return false
-        val miss = Completion(
-            id = newId(),
-            userId = s.userId,
-            eventId = s.eventId,
-            occurrenceAt = s.occurrenceAt,
-            status = STATUS_NOT_DONE,
-            snoozesUsed = s.snoozesUsed,
-            doneAt = Instants.format(now),
-            reason = reason,
-            note = note?.trim()?.take(MISS_NOTE_MAX)?.ifEmpty { null },
-        )
-        state.pendingCompletions.removeAll { it.eventId == miss.eventId && it.occurrenceAt == miss.occurrenceAt }
-        state.pendingCompletions.add(miss)
-        mergeKnownCompletions(listOf(s.occurrenceId), now)
+        if (reason == SKIPPED_REASON && !s.isSkippable) return false
+        recordMiss(s.userId, s.eventId, s.occurrenceAt, s.snoozesUsed, reason, note, now)
         state.occurrences.remove(s)
-        advanceHandledThrough(s.eventId, s.occurrenceAtMs)
         log("alarm.not_done", mapOf("occurrenceId" to occurrenceId, "reason" to reason))
         evaluate(now)
         return true
+    }
+
+    private fun recordDone(userId: String, eventId: String, occurrenceAt: String, snoozesUsed: Int, percent: Int?, now: Long) =
+        queueRecord(Completion(newId(), userId, eventId, occurrenceAt, "done", snoozesUsed, Instants.format(now), percent = percent), now)
+
+    private fun recordMiss(userId: String, eventId: String, occurrenceAt: String, snoozesUsed: Int, reason: String, note: String?, now: Long) =
+        queueRecord(
+            Completion(
+                newId(), userId, eventId, occurrenceAt, STATUS_NOT_DONE, snoozesUsed, Instants.format(now),
+                reason = reason,
+                note = note?.trim()?.take(MISS_NOTE_MAX)?.ifEmpty { null },
+            ),
+            now,
+        )
+
+    /** Upserts are keyed by (event_id, occurrence_at), so one pending row per key is kept, the latest answer. */
+    private fun queueRecord(record: Completion, now: Long) {
+        state.pendingCompletions.removeAll { it.eventId == record.eventId && it.occurrenceAt == record.occurrenceAt }
+        state.pendingCompletions.add(record)
+        // Known at once, so a drain cannot make this occurrence ring again after a stale push.
+        mergeKnownCompletions(listOf("${record.eventId}@${record.occurrenceAt}"), now)
+        Instants.parse(record.occurrenceAt)?.let { advanceHandledThrough(record.eventId, it) }
+    }
+
+    // Focus mode and the waiting list (a port of the same section in electron/src/scheduler.ts).
+
+    /**
+     * Starts focus mode, or changes the end of the running session (what it holds stays held). Null minutes means
+     * until stopped, which still ends after [MAX_OPEN_FOCUS_MS]. False for a length that makes no sense.
+     */
+    fun startFocus(minutes: Int?, now: Long): Boolean {
+        val maxMinutes = (MAX_OPEN_FOCUS_MS / Instants.MS_PER_MINUTE).toInt()
+        if (minutes != null && minutes !in 1..maxMinutes) return false
+        val endsAt = now + (minutes ?: maxMinutes) * Instants.MS_PER_MINUTE
+        val running = state.focus
+        if (running == null) {
+            state.focus = FocusSession(now, endsAt, minutes == null)
+        } else {
+            running.endsAtMs = endsAt
+            running.openEnded = minutes == null
+        }
+        log("focus.started", mapOf("endsAt" to Instants.format(endsAt)))
+        evaluate(now)
+        return true
+    }
+
+    /** Ends focus mode now; what it held becomes the waiting list. False if none was running. */
+    fun stopFocus(now: Long): Boolean {
+        val focus = state.focus ?: return false
+        focus.endsAtMs = now
+        evaluate(now)
+        return true
+    }
+
+    fun answerWaitingDone(occurrenceId: String, now: Long): Boolean {
+        val item = takeWaiting(occurrenceId) ?: return false
+        recordDone(item.userId, item.eventId, item.occurrenceAt, item.snoozesUsed, null, now)
+        return waitingAnswered(occurrenceId, "done", now)
+    }
+
+    /** Recorded as a free skip; whether it costs score is decided by the alarm's own rules. */
+    fun answerWaitingSkip(occurrenceId: String, now: Long): Boolean {
+        val item = takeWaiting(occurrenceId) ?: return false
+        recordMiss(item.userId, item.eventId, item.occurrenceAt, item.snoozesUsed, SKIPPED_REASON, null, now)
+        return waitingAnswered(occurrenceId, "skip", now)
+    }
+
+    /** Rings it again, at its level, after `minutes`. */
+    fun answerWaitingMove(occurrenceId: String, minutes: Int, now: Long): Boolean {
+        if (minutes !in 1..MAX_MOVE_MINUTES) return false
+        val item = takeWaiting(occurrenceId) ?: return false
+        state.occurrences.add(
+            OccurrenceState(
+                eventId = item.eventId, occurrenceAt = item.occurrenceAt, snoozesUsed = item.snoozesUsed,
+                phase = Phase.SNOOZED, wakeAtMs = now + minutes * Instants.MS_PER_MINUTE, userId = item.userId,
+                title = item.title, notes = item.notes, maxSnoozes = item.maxSnoozes, snoozeMinutes = item.snoozeMinutes,
+                soundId = item.soundId, kind = item.kind, labelled = false,
+                level = item.level, skippable = item.skippable, minVersion = item.minVersion,
+            )
+        )
+        return waitingAnswered(occurrenceId, "move", now)
+    }
+
+    private fun takeWaiting(occurrenceId: String): WaitingItem? {
+        val item = state.waiting.firstOrNull { it.occurrenceId == occurrenceId } ?: return null
+        state.waiting.remove(item)
+        return item
+    }
+
+    private fun waitingAnswered(occurrenceId: String, answer: String, now: Long): Boolean {
+        log("waiting.answered", mapOf("occurrenceId" to occurrenceId, "answer" to answer))
+        evaluate(now)
+        return true
+    }
+
+    /** The waiting items the person has not been told about yet, each returned once. */
+    fun takeUnannounced(): List<WaitingItem> = state.waiting.filter { !it.announced }.onEach { it.announced = true }
+
+    /**
+     * Only an alarm known to be normal or soft is held: a hard one, one without a level (an older push) and a prayer
+     * inside its window always ring.
+     */
+    private fun isHeldByFocus(s: OccurrenceState): Boolean =
+        state.focus != null && s.windowEndMs == null && (s.level == Level.NORMAL || s.level == Level.SOFT)
+
+    private fun putAside(s: OccurrenceState) {
+        val focus = state.focus
+        val item = WaitingItem(
+            eventId = s.eventId, occurrenceAt = s.occurrenceAt, title = s.title, notes = s.notes,
+            level = s.level ?: Level.NORMAL, skippable = s.isSkippable,
+            source = if (focus == null) WaitingItem.SOURCE_SOFT else WaitingItem.SOURCE_FOCUS,
+            kind = s.kind, minVersion = s.minVersion, userId = s.userId, snoozesUsed = s.snoozesUsed,
+            maxSnoozes = s.maxSnoozes, snoozeMinutes = s.snoozeMinutes, soundId = s.soundId,
+        )
+        // A newer occurrence of the same alarm replaces the one nobody answered.
+        state.waiting.removeAll { it.eventId == item.eventId }
+        if (focus == null) {
+            state.waiting.add(item)
+        } else {
+            focus.held.removeAll { it.eventId == item.eventId }
+            focus.held.add(item)
+        }
+        log(if (focus == null) "alarm.soft" else "alarm.held_by_focus", mapOf("eventId" to item.eventId))
+    }
+
+    private fun endFocusIfOver(now: Long): Boolean {
+        val focus = state.focus ?: return false
+        // A start in the future means the clock moved back: end it rather than hold alarms for an unknown time.
+        if (focus.endsAtMs > now && focus.startedAtMs <= now + Instants.MS_PER_MINUTE) return false
+        state.focus = null
+        state.waiting.removeAll { item -> focus.held.any { it.eventId == item.eventId } }
+        state.waiting.addAll(focus.held)
+        log("focus.ended", mapOf("held" to focus.held.size))
+        return true
+    }
+
+    /** Drops what was answered elsewhere or is a day old. */
+    private fun settleWaiting(now: Long): Boolean {
+        val isOver = { item: WaitingItem ->
+            item.occurrenceAtMs <= now - WAITING_RETENTION_MS || isKnownCompleted(item.eventId, item.occurrenceAtMs)
+        }
+        val waitingChanged = state.waiting.removeAll(isOver)
+        val heldChanged = state.focus?.held?.removeAll(isOver) ?: false
+        return waitingChanged || heldChanged
+    }
+
+    // Silence while a choice is open.
+
+    /**
+     * A choice opened on the alarm screen: silent for up to [AlarmSound.DECISION_SILENCE_MS] (each further choice
+     * starts the time again). Leaving it without choosing sounds the alarm again, from the quiet start.
+     */
+    fun deciding(occurrenceId: String, open: Boolean, now: Long): Boolean {
+        val s = findRingingState(occurrenceId) ?: return false
+        if (s.wakeAtMs != null) return false
+        if (open) s.quietUntilMs = now + AlarmSound.DECISION_SILENCE_MS else if (s.quietUntilMs != null) startSound(s, now)
+        return true
+    }
+
+    private fun startSound(s: OccurrenceState, now: Long) {
+        s.quietUntilMs = null
+        s.soundFromMs = now
+    }
+
+    private fun resumeAfterSilence(now: Long): Boolean {
+        val over = state.occurrences.filter { val until = it.quietUntilMs; until != null && until <= now }
+        for (s in over) startSound(s, now)
+        return over.isNotEmpty()
     }
 
     /** Snoozes if the occurrence still allows it. False if it was not ringing or no snoozes are left. */
@@ -356,7 +540,9 @@ class EngineCore(
             s.wakeAtMs?.let { soonest = minOf(soonest, it) }
             // A prayer's window closing is an event of its own: it dismisses the state.
             s.windowEndMs?.let { soonest = minOf(soonest, it) }
+            s.quietUntilMs?.let { soonest = minOf(soonest, it) }
         }
+        state.focus?.let { soonest = minOf(soonest, it.endsAtMs) }
         val current = schedule
         if (current != null) {
             val graceStart = now - graceMsOf(current.settings)
@@ -395,9 +581,16 @@ class EngineCore(
         for (s in ArrayList(state.occurrences)) {
             val wake = s.wakeAtMs ?: continue
             if (wake > now) continue
+            changed = true
+            // A soft alarm that was moved never rings, and focus holds what would come back during it.
+            if (s.level == Level.SOFT || isHeldByFocus(s)) {
+                state.occurrences.remove(s)
+                putAside(s)
+                continue
+            }
             s.phase = Phase.RINGING
             s.wakeAtMs = null
-            changed = true
+            startSound(s, now)
             log("alarm.ringing_again", mapOf("eventId" to s.eventId))
         }
         return changed
@@ -458,24 +651,33 @@ class EngineCore(
             return true
         }
         val (title, labelled) = textFor(o, info)
-        state.occurrences.add(
-            OccurrenceState(
-                eventId = o.eventId,
-                occurrenceAt = o.at,
-                snoozesUsed = 0,
-                phase = Phase.RINGING,
-                wakeAtMs = null,
-                userId = current.settings.userId,
-                title = title,
-                notes = info.notes,
-                maxSnoozes = info.maxSnoozes,
-                snoozeMinutes = info.snoozeMinutes,
-                soundId = info.soundId,
-                kind = info.kind,
-                labelled = labelled,
-                windowEndMs = o.windowEndMs,
-            )
+        val s = OccurrenceState(
+            eventId = o.eventId,
+            occurrenceAt = o.at,
+            snoozesUsed = 0,
+            phase = Phase.RINGING,
+            wakeAtMs = null,
+            userId = current.settings.userId,
+            title = title,
+            notes = info.notes,
+            maxSnoozes = info.maxSnoozes,
+            snoozeMinutes = info.snoozeMinutes,
+            soundId = info.soundId,
+            kind = info.kind,
+            labelled = labelled,
+            windowEndMs = o.windowEndMs,
+            level = info.level,
+            skippable = info.skippable,
+            minVersion = info.minVersion,
+            soundFromMs = now,
         )
+        if (s.level == Level.SOFT || isHeldByFocus(s)) {
+            putAside(s)
+            return true
+        }
+        // One lifecycle per event: what was still waiting of it is replaced by the one that rings now.
+        state.waiting.removeAll { it.eventId == s.eventId }
+        state.occurrences.add(s)
         log("alarm.ringing", mapOf("eventId" to o.eventId, "occurrenceAt" to o.at))
         return true
     }

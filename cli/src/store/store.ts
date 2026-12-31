@@ -4,6 +4,7 @@ import type {
   EventRow,
   ExamRow,
   ExamWriteInput,
+  MissRow,
   ModeActivationRow,
   ModeBehavior,
   ModeRow,
@@ -80,6 +81,8 @@ export interface Store {
   getWallet(): Promise<WalletView | null>;
   /** Completions whose occurrence is at or after `sinceIso`; `complete` is false when the read was cut short. */
   listCompletions(sinceIso: string): Promise<{ rows: CompletionRow[]; complete: boolean }>;
+  /** What was not done since `sinceIso` and why, free skips included. Empty before the misses migration. */
+  listMisses(sinceIso: string): Promise<MissRow[]>;
   /**
    * Writes a 'done' completion (a made-up prayer: `doneAt` is after its window). A completion already there for
    * that occurrence is a conflict, never overwritten: the first write wins, as in the apps.

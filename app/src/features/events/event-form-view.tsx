@@ -1,5 +1,5 @@
 import { zodResolver } from '@hookform/resolvers/zod';
-import type { EventRow, ExamRow, Settings } from '@alarm-calendar/core';
+import { ALARM_LEVELS, alarmLevelOf, isAlarmLevel, type EventRow, type ExamRow, type Settings } from '@alarm-calendar/core';
 import { InfoIcon, Trash2Icon } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Controller, useForm, useWatch } from 'react-hook-form';
@@ -37,6 +37,7 @@ import { ChecklistEditor } from '@/features/checklists/checklist-editor';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import type { Occurrence } from '@/features/calendar/calendar-events';
 import { EventRank } from '@/features/habits/event-rank';
+import { useHasColumn } from '@/lib/optional-columns';
 import { formatDay, weekdayName, weekdayShortName } from '@/lib/zoned-time';
 import { hapticSuccess, hapticWarning } from '@/lib/haptics';
 
@@ -127,6 +128,13 @@ export function EventFormView({ target, settings, onDone }: EventFormViewProps) 
   } as const;
   const repeating = isRepeating(repeatState);
   const weekly = usesWeekdays(repeatState);
+  const hasLevels = useHasColumn('events', 'alarm_level');
+  const level = alarmLevelOf({
+    kind: editing?.kind,
+    exam_role: editing?.exam_role,
+    title: values.title ?? '',
+    alarm_level: values.alarmLevel ?? null,
+  });
   const snoozesAllowed = (values.maxSnoozes ?? 0) > 0;
 
   const firstDate = firstAlarmDate(form.getValues());
@@ -464,6 +472,57 @@ export function EventFormView({ target, settings, onDone }: EventFormViewProps) 
               />
             ) : null}
           </FieldSet>
+
+          {hasLevels ? (
+            <>
+              <Controller
+                name="alarmLevel"
+                control={form.control}
+                render={({ field }) => (
+                  <Field>
+                    <FieldLabel id="event-level-label">How it rings</FieldLabel>
+                    <ToggleGroup
+                      variant="outline"
+                      aria-labelledby="event-level-label"
+                      className="w-full"
+                      value={[level]}
+                      onValueChange={(next) => {
+                        const chosen = next[0];
+                        if (isAlarmLevel(chosen)) field.onChange(chosen);
+                      }}
+                    >
+                      {ALARM_LEVELS.map((option) => (
+                        <ToggleGroupItem
+                          key={option.id}
+                          value={option.id}
+                          className="flex-1 aria-pressed:bg-primary aria-pressed:text-primary-foreground aria-pressed:hover:bg-primary/80"
+                        >
+                          {option.label}
+                        </ToggleGroupItem>
+                      ))}
+                    </ToggleGroup>
+                    <FieldDescription>{ALARM_LEVELS.find((option) => option.id === level)?.description}</FieldDescription>
+                  </Field>
+                )}
+              />
+
+              {level === 'soft' ? null : (
+                <Controller
+                  name="skippable"
+                  control={form.control}
+                  render={({ field }) => (
+                    <Field orientation="horizontal">
+                      <div className="flex flex-1 flex-col gap-1">
+                        <FieldLabel htmlFor="event-skippable">Fine to skip</FieldLabel>
+                        <FieldDescription>Adds a Skip button: one tap, no reason, no effect on your score.</FieldDescription>
+                      </div>
+                      <Switch id="event-skippable" checked={field.value} onCheckedChange={field.onChange} />
+                    </Field>
+                  )}
+                />
+              )}
+            </>
+          ) : null}
 
           <Controller
             name="passable"

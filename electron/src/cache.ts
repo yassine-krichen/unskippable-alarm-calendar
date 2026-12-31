@@ -10,14 +10,17 @@ import {
 import { dirname, join } from 'node:path';
 
 import type {
+  AlarmLevel,
   AlarmSettings,
   CompletionRow,
   EngineRecord,
   EventKind,
   EventRow,
+  FocusSession,
   ModeConfig,
   ScheduleEventInfo,
   ScheduleOccurrence,
+  WaitingItem,
 } from '@alarm-calendar/core';
 
 /**
@@ -62,6 +65,30 @@ export interface OccurrenceState {
   windowEnd?: string;
   /** True once Can't now has quieted it until the last call: the next Can't now gives the prayer up. */
   lastCall?: boolean;
+  /** Absent (a state saved before levels) means 'hard'. */
+  level?: AlarmLevel;
+  skippable?: boolean;
+  minVersion?: string;
+  /** ISO 8601: silent until then because a choice is open on the alarm screen. Absent while it sounds. */
+  quietUntil?: string;
+  /** ISO 8601: when the current stretch of sound started, where the volume ramp begins. */
+  soundFrom?: string;
+}
+
+/** A waiting item as the engine keeps it; the app gets it without the engine's own fields. */
+export interface StoredWaitingItem extends WaitingItem {
+  userId: string;
+  snoozesUsed: number;
+  maxSnoozes: number;
+  snoozeMinutes: number;
+  soundId: string | null;
+  minVersion?: string;
+  /** The person has been told about it (a notification). */
+  announced: boolean;
+}
+
+export interface StoredFocus extends FocusSession {
+  held: StoredWaitingItem[];
 }
 
 /** The last precomputed schedule main holds (see SchedulePayload in core). */
@@ -118,6 +145,10 @@ export interface CacheData {
    * wake-up. Pruned to the last KNOWN_COMPLETION_RETENTION_MS.
    */
   knownCompletions: string[];
+  /** The running focus session, null when there is none. */
+  focus: StoredFocus | null;
+  /** Soft alarms and what focus held, until answered. */
+  waiting: StoredWaitingItem[];
   /** Whether the install-time autostart default was applied once; after that the OS entry is the user's. */
   autostartInitialized: boolean;
 }
@@ -145,8 +176,14 @@ export function emptyCache(): CacheData {
     handledThrough: {},
     pendingCompletions: [],
     knownCompletions: [],
+    focus: null,
+    waiting: [],
     autostartInitialized: false,
   };
+}
+
+function isStoredFocus(value: unknown): value is StoredFocus {
+  return isRecord(value) && Array.isArray(value.held) && !Number.isNaN(Date.parse(String(value.endsAt)));
 }
 
 /** Fields added after the first release default in, so an older cache.json stays valid. */
@@ -155,6 +192,9 @@ function withDefaults(cache: CacheData): CacheData {
   if (!Array.isArray(candidate.knownCompletions)) candidate.knownCompletions = [];
   if (typeof candidate.autostartInitialized !== 'boolean') candidate.autostartInitialized = false;
   if (candidate.modes === undefined) candidate.modes = null;
+  // A focus that cannot be read is dropped: the safe direction is ringing.
+  if (!isStoredFocus(candidate.focus)) candidate.focus = null;
+  if (!Array.isArray(candidate.waiting)) candidate.waiting = [];
   return candidate;
 }
 

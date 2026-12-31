@@ -7,12 +7,14 @@ vi.mock('@/lib/supabase', async () => {
   return { supabase: fakeClient };
 });
 
-import { createEvents, deactivateEvent, deactivateEvents, fetchActiveEvents, resetGroupIdColumnProbe, updateEvent, useGroupIdSupport } from './events-api';
+import { hasColumn } from '@/lib/optional-columns';
+
+import { createEvents, deactivateEvent, deactivateEvents, fetchActiveEvents, resetEventColumns, updateEvent } from './events-api';
 import type { EventWriteInput } from './event-form';
 
 beforeEach(() => {
   fake.reset();
-  resetGroupIdColumnProbe();
+  resetEventColumns();
 });
 
 describe('deactivateEvent', () => {
@@ -149,7 +151,7 @@ describe('reading before the group_id migration is pushed', () => {
     await createEvents([INPUT]);
 
     expect(fake.names()).toEqual(['insert:events', 'insert:events']);
-    expect(useGroupIdSupport.getState().missing).toBe(true);
+    expect(hasColumn('events', 'group_id')).toBe(false);
   });
 
   it('surfaces another error that merely mentions group_id instead of masking it', async () => {
@@ -162,7 +164,7 @@ describe('reading before the group_id migration is pushed', () => {
 
     expect(result.error).toMatch(/duplicate key/);
     expect(fake.calls).toHaveLength(1);
-    expect(useGroupIdSupport.getState().missing).toBe(false);
+    expect(hasColumn('events', 'group_id')).toBe(true);
   });
 
   it('does not treat a missing-column code for some other column as the group_id case', async () => {
@@ -173,11 +175,11 @@ describe('reading before the group_id migration is pushed', () => {
   });
 
   it('reports the column as missing so the UI can hide the birthday template', async () => {
-    expect(useGroupIdSupport.getState().missing).toBe(false);
+    expect(hasColumn('events', 'group_id')).toBe(true);
     fake.queued['select:events'] = [Promise.resolve(missingColumn)];
     fake.responses['select:events'] = { data: [], error: null };
     await fetchActiveEvents();
-    expect(useGroupIdSupport.getState().missing).toBe(true);
+    expect(hasColumn('events', 'group_id')).toBe(false);
   });
 
   it('does not hide other errors behind a retry', async () => {

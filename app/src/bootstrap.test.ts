@@ -107,7 +107,7 @@ describe('bootstrap', () => {
     expect(await bootstrap('u1')).toBeNull();
 
     const columns = fake.calls.filter((call) => call.name === 'select:completions').map((call) => call.payload);
-    expect(columns).toEqual(['id, user_id, event_id, occurrence_at, status, snoozes_used, done_at']);
+    expect(columns).toEqual(['id, user_id, event_id, occurrence_at, status, snoozes_used, done_at, percent, partial_reason']);
   });
 
   it('stops before syncing when the wallet anchor cannot be read', async () => {

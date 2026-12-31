@@ -72,6 +72,8 @@ export function createEventFormSchema(context: EventFormContext) {
         .max(120, 'Snooze can be at most 120 minutes.'),
       passable: z.boolean(),
       showInCalendar: z.boolean(),
+      alarmLevel: z.enum(['hard', 'normal', 'soft']).nullable(),
+      skippable: z.boolean(),
       color: z
         .string()
         .nullable()

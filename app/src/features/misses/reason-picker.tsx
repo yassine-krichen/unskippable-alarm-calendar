@@ -8,10 +8,12 @@ interface ReasonPickerProps {
   prayer: boolean;
   disabled?: boolean;
   onPick: (reason: string, note: string | null) => void;
+  /** The person moved to a further choice ("Other"): the alarm screen restarts its silence. */
+  onOpenOther?: () => void;
 }
 
 /** Why it didn't happen: one tap for a listed reason, or "Other" with a few words. */
-export function ReasonPicker({ prayer, disabled = false, onPick }: ReasonPickerProps) {
+export function ReasonPicker({ prayer, disabled = false, onPick, onOpenOther }: ReasonPickerProps) {
   const [other, setOther] = useState(false);
   const [note, setNote] = useState('');
 
@@ -53,7 +55,14 @@ export function ReasonPicker({ prayer, disabled = false, onPick }: ReasonPickerP
           variant="outline"
           disabled={disabled}
           className="h-auto min-h-11 whitespace-normal py-2"
-          onClick={() => (reason.id === 'other' ? setOther(true) : onPick(reason.id, null))}
+          onClick={() => {
+            if (reason.id !== 'other') {
+              onPick(reason.id, null);
+              return;
+            }
+            setOther(true);
+            onOpenOther?.();
+          }}
         >
           {reason.label}
         </Button>

@@ -92,6 +92,7 @@ object PayloadParser {
             refireSeconds = clampedInt(json.opt("refire_seconds"), 1, 604_800, 120),
             sound = (json.opt("sound") as? String)?.takeIf(SOUND_ID::matches),
             prayerSound = (json.opt("prayerSound") as? String)?.takeIf(SOUND_ID::matches),
+            hideDetails = json.opt("hideDetails") == true,
         )
     }
 
@@ -106,6 +107,10 @@ object PayloadParser {
             soundId = (json.opt("soundId") as? String)?.takeIf(SOUND_ID::matches),
             kind = (json.opt("kind") as? String)?.takeIf(KINDS::contains),
             prayer = (json.opt("prayer") as? String)?.takeIf(PRAYERS::contains),
+            // Unreadable reads as absent, which rings like a hard alarm.
+            level = (json.opt("level") as? String)?.takeIf(Level.ALL::contains),
+            skippable = json.opt("skippable") == true,
+            minVersion = (json.opt("minVersion") as? String)?.takeIf { it.isNotBlank() && it.length <= 200 },
         )
     }
 
@@ -167,6 +172,7 @@ object PayloadParser {
             .put("refire_seconds", settings.refireSeconds)
         settings.sound?.let { settingsJson.put("sound", it) }
         settings.prayerSound?.let { settingsJson.put("prayerSound", it) }
+        if (settings.hideDetails) settingsJson.put("hideDetails", true)
 
         val occurrences = JSONArray()
         for (o in schedule.occurrences) {
@@ -189,6 +195,9 @@ object PayloadParser {
                 .put("soundId", info.soundId ?: JSONObject.NULL)
             info.kind?.let { json.put("kind", it) }
             info.prayer?.let { json.put("prayer", it) }
+            info.level?.let { json.put("level", it) }
+            if (info.skippable) json.put("skippable", true)
+            info.minVersion?.let { json.put("minVersion", it) }
             eventInfo.put(eventId, json)
         }
         return JSONObject()
