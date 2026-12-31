@@ -1,7 +1,7 @@
 # Releasing and updating
 
-How a new version gets from this repository to the phone and the desktop. Everything is **local and by hand**: there is no
-GitHub Actions workflow, no secret is stored on GitHub, and nothing here pushes, tags or publishes without the owner doing it.
+How a new version gets from this repository to the phone and the desktop. Everything is **local and by hand**: GitHub Actions
+only runs the checks, no secret is stored on GitHub, and nothing here pushes, tags or publishes without the owner doing it.
 Why it is built this way is in `docs/decisions.md` ("In-app updates from GitHub Releases").
 
 ## Install and update (for the owner)
