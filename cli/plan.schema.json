@@ -169,6 +169,31 @@
             "description": "Whether a cheat-day pass or a mode may silence it. Default true. Use false for medication or anything that must always ring.",
             "type": "boolean"
           },
+          "level": {
+            "description": "How it insists. \"hard\": full screen, rings through focus mode. \"normal\": full screen, gentler, held during focus. \"soft\": a quiet notification that never counts against the score. Omit to keep what the alarm has; a new alarm gets the default for its title (waking up is hard, naps are soft, the rest normal).",
+            "type": "string",
+            "enum": [
+              "hard",
+              "normal",
+              "soft"
+            ]
+          },
+          "skippable": {
+            "description": "\"Fine to skip\": adds a one-tap Skip that needs no reason and does not hurt the score. Omit to keep what the alarm has; default false.",
+            "type": "boolean"
+          },
+          "minVersion": {
+            "description": "The smallest version that still counts on a bad day, like \"10 minutes\". The alarm offers it as a button and it counts as half. Omit to keep what the alarm has; null removes it.",
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "color": {
             "anyOf": [
               {

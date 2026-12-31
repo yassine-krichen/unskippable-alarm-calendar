@@ -4,38 +4,7 @@ import { createFileLock } from '../auth/file-lock';
 import type { ConfigPaths } from '../config/paths';
 import { ensurePrivateDir, readJsonFile, writeJsonFile } from '../config/private-files';
 
-export type JournalTable = 'events' | 'exams' | 'mode_rules' | 'mode_activations' | 'settings' | 'prayers' | 'completions';
-
-/** One row-level change. `before` / `after` are the rows (or, for settings, the touched columns) around it. */
-export interface JournalOp {
-  table: JournalTable;
-  kind: 'insert' | 'update' | 'delete';
-  id: string;
-  before: Record<string, unknown> | null;
-  after: Record<string, unknown> | null;
-}
-
-export interface JournalEntry {
-  id: number;
-  at: string;
-  userId: string;
-  command: string;
-  summary: string;
-  ops: JournalOp[];
-  /** The command failed half-way: these are the changes that did land. */
-  partial?: boolean;
-  undoneAt?: string;
-  /** Indexes into `ops` already reverted by an undo that did not finish; a retry skips them. */
-  revertedSteps?: number[];
-}
-
-const opSchema = z.object({
-  table: z.enum(['events', 'exams', 'mode_rules', 'mode_activations', 'settings', 'prayers', 'completions']),
-  kind: z.enum(['insert', 'update', 'delete']),
-  id: z.string(),
-  before: z.record(z.string(), z.unknown()).nullable(),
-  after: z.record(z.string(), z.unknown()).nullable(),
-});
+import { opSchema, type ChangeLog, type JournalEntry } from './change-log';
 
 const entrySchema = z.object({
   id: z.number().int(),
@@ -65,7 +34,7 @@ interface JournalFile {
  * a read-modify-write under a lock file of its own, so two commands finishing at once cannot lose an entry or
  * hand out the same number twice.
  */
-export class Journal {
+export class Journal implements ChangeLog {
   private readonly lock: ReturnType<typeof createFileLock>;
 
   constructor(

@@ -4,6 +4,7 @@ import { useEffect, useRef } from 'react';
 
 import { useTheme } from '@/components/theme-provider';
 import { useAuthStore } from '@/features/auth/auth-store';
+import { useLockStore } from '@/features/lock/lock-store';
 import { useIsPhoneLayout } from '@/hooks/use-media-query';
 import { detectPlatform } from '@/lib/platform';
 
@@ -34,6 +35,10 @@ export function useAndroidBackButton(): void {
   useEffect(() => {
     if (detectPlatform() !== 'android') return;
     const handle = App.addListener('backButton', () => {
+      if (useLockStore.getState().locked) {
+        void App.minimizeApp();
+        return;
+      }
       const overlay = topOpenOverlay();
       const action = decideBackAction({
         overlayOpen: overlay !== null,

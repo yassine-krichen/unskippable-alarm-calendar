@@ -1,5 +1,5 @@
 {
-  "description": "Alarm engine scenarios shared by electron/src/engine-vectors.test.ts and android/app/src/test/java/com/yassine/alarmcalendar/engine/SharedVectorsTest.kt. Time is a fake clock starting at `start`; the list is pushed at `start` and again for a step with `push`. Events A, B and C stand for the uuids under `events`. A step sets the clock to `at` (running every wake-up on the way, like timers or AlarmManager would), pushes a new list if it has `push`, performs `action` (done, snooze or close, for `event`), then checks `ringing` (alarms on screen, compared as a set) and `pending` (completions made here and not drained: event, occurrence instant, snoozes used). `snoozesLeft` is the number of snoozes still offered, `snoozeLabel` the exact button text (null when there is no button) and `noticeShown` whether 'No snoozes left, do it now' is shown. Prayer windows (honest prayers): an occurrence may carry `windowEnd`; its ring then offers `laterMinutes` (the Later buttons) and `cantNow` ('until_last_call' or 'give_up') instead of a snooze, which `snoozeLabel` null shows, and a ringing row may assert `laterMinutes` and `cantNow` (null when the view has no prayer choices; left out of the row, they are not checked). Further actions: `later` (with `minutes`) and `cantNow` (with `variant`, the button the person saw: the engine refuses a press whose variant is no longer the current one; absent means the variant the view shows at that moment); a `pending` row may assert `doneAt`, when Prayed was pressed. The last call is windowEnd minus 20 minutes, or half the window when shorter; Later offers 20, 40 and 60 minutes while they end at least 10 minutes before the window does; a prayer is dismissed with no completion when its window ends.",
+  "description": "Alarm engine scenarios shared by electron/src/engine-vectors.test.ts and android/app/src/test/java/com/yassine/alarmcalendar/engine/SharedVectorsTest.kt. Time is a fake clock starting at `start`; the list is pushed at `start` and again for a step with `push`. Events A, B and C stand for the uuids under `events`. A step sets the clock to `at` (running every wake-up on the way, like timers or AlarmManager would), pushes a new list if it has `push`, performs `action` (done, snooze or close, for `event`), then checks `ringing` (alarms on screen, compared as a set) and `pending` (completions made here and not drained: event, occurrence instant, snoozes used). `snoozesLeft` is the number of snoozes still offered, `snoozeLabel` the exact button text (null when there is no button) and `noticeShown` whether 'No snoozes left, do it now' is shown. Prayer windows (honest prayers): an occurrence may carry `windowEnd`; its ring then offers `laterMinutes` (the Later buttons) and `cantNow` ('until_last_call' or 'give_up') instead of a snooze, which `snoozeLabel` null shows, and a ringing row may assert `laterMinutes` and `cantNow` (null when the view has no prayer choices; left out of the row, they are not checked). Further actions: `later` (with `minutes`) and `cantNow` (with `variant`, the button the person saw: the engine refuses a press whose variant is no longer the current one; absent means the variant the view shows at that moment); a `pending` row may assert `doneAt`, when Prayed was pressed. The last call is windowEnd minus 20 minutes, or half the window when shorter; Later offers 20, 40 and 60 minutes while they end at least 10 minutes before the window does; a prayer is dismissed with no completion when its window ends. Levels, focus and silence (v0.4): an info row may carry `level`, `skippable` and `minVersion`. Further actions: `focusStart` (`minutes`, null = until stopped), `focusStop`, `answer` (a waiting item: `how` is done, skip or move with `minutes`), `decide` (`open`: a choice opened or was left), `skip` (`reason`) and `doneMinimum`. A step may assert `waiting` and `held` (event keys, as sets) and `focusEndsAt` (null: no session). A ringing row may assert `level`, `quiet`, `soundFrom`, `shownTitle` and `shownMinVersion`; a pending row `record` (done, or the miss reason) and `percent`.",
   "events": {
     "A": "11111111-1111-4111-8111-111111111111",
     "B": "22222222-2222-4222-8222-222222222222",
@@ -1911,7 +1911,7 @@
               "at": "2026-11-02T12:00:00.000Z",
               "title": "Dhuhr",
               "snoozesLeft": 3,
-              "snoozeLabel": "Snooze 5 min \u00b7 3 left",
+              "snoozeLabel": "Snooze 5 min · 3 left",
               "noticeShown": false,
               "laterMinutes": null,
               "cantNow": null
@@ -2093,6 +2093,1317 @@
           "at": "2026-11-02T15:30:00.000Z",
           "ringing": [],
           "pending": []
+        }
+      ]
+    },
+    {
+      "name": "a soft alarm never rings: it waits, and a skip is free",
+      "note": "Levels. Soft goes to the waiting list; Skip records the free-skip reason.",
+      "start": "2026-03-02T09:00:00.000Z",
+      "settings": {
+        "grace_minutes": 30,
+        "refire_seconds": 120
+      },
+      "info": {
+        "A": {
+          "title": "Nap",
+          "maxSnoozes": 2,
+          "snoozeMinutes": 5,
+          "level": "soft"
+        }
+      },
+      "occurrences": [
+        {
+          "event": "A",
+          "at": "2026-03-02T09:01:00.000Z"
+        }
+      ],
+      "steps": [
+        {
+          "at": "2026-03-02T09:01:00.000Z",
+          "ringing": [],
+          "waiting": [
+            "A"
+          ]
+        },
+        {
+          "at": "2026-03-02T09:05:00.000Z",
+          "action": "answer",
+          "how": "skip",
+          "event": "A",
+          "ringing": [],
+          "waiting": [],
+          "pending": [
+            {
+              "event": "A",
+              "at": "2026-03-02T09:01:00.000Z",
+              "snoozesUsed": 0,
+              "record": "skipped"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "a soft alarm can be ticked off from the waiting list",
+      "note": "",
+      "start": "2026-03-02T09:00:00.000Z",
+      "settings": {
+        "grace_minutes": 30,
+        "refire_seconds": 120
+      },
+      "info": {
+        "A": {
+          "title": "Nap",
+          "maxSnoozes": 2,
+          "snoozeMinutes": 5,
+          "level": "soft"
+        }
+      },
+      "occurrences": [
+        {
+          "event": "A",
+          "at": "2026-03-02T09:01:00.000Z"
+        }
+      ],
+      "steps": [
+        {
+          "at": "2026-03-02T09:10:00.000Z",
+          "action": "answer",
+          "how": "done",
+          "event": "A",
+          "ringing": [],
+          "waiting": [],
+          "pending": [
+            {
+              "event": "A",
+              "at": "2026-03-02T09:01:00.000Z",
+              "snoozesUsed": 0,
+              "record": "done"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "an unanswered soft alarm leaves the waiting list after a day, with nothing recorded",
+      "note": "",
+      "start": "2026-03-02T09:00:00.000Z",
+      "settings": {
+        "grace_minutes": 30,
+        "refire_seconds": 120
+      },
+      "info": {
+        "A": {
+          "title": "Nap",
+          "maxSnoozes": 2,
+          "snoozeMinutes": 5,
+          "level": "soft"
+        }
+      },
+      "occurrences": [
+        {
+          "event": "A",
+          "at": "2026-03-02T09:01:00.000Z"
+        }
+      ],
+      "steps": [
+        {
+          "at": "2026-03-03T09:00:00.000Z",
+          "waiting": [
+            "A"
+          ]
+        },
+        {
+          "at": "2026-03-03T09:01:00.000Z",
+          "ringing": [],
+          "waiting": [],
+          "pending": []
+        }
+      ]
+    },
+    {
+      "name": "focus holds normal and soft alarms and lists them when it ends",
+      "note": "A normal, B soft. Neither rings while focus runs; at the end both wait to be answered and nothing rings by itself.",
+      "start": "2026-03-02T09:00:00.000Z",
+      "settings": {
+        "grace_minutes": 30,
+        "refire_seconds": 120
+      },
+      "info": {
+        "A": {
+          "title": "Read",
+          "maxSnoozes": 2,
+          "snoozeMinutes": 5,
+          "level": "normal"
+        },
+        "B": {
+          "title": "Nap",
+          "maxSnoozes": 2,
+          "snoozeMinutes": 5,
+          "level": "soft"
+        }
+      },
+      "occurrences": [
+        {
+          "event": "A",
+          "at": "2026-03-02T09:01:00.000Z"
+        },
+        {
+          "event": "B",
+          "at": "2026-03-02T09:10:00.000Z"
+        }
+      ],
+      "steps": [
+        {
+          "at": "2026-03-02T09:00:00.000Z",
+          "action": "focusStart",
+          "minutes": 25,
+          "ringing": [],
+          "focusEndsAt": "2026-03-02T09:25:00.000Z"
+        },
+        {
+          "at": "2026-03-02T09:12:00.000Z",
+          "ringing": [],
+          "held": [
+            "A",
+            "B"
+          ],
+          "waiting": []
+        },
+        {
+          "at": "2026-03-02T09:25:00.000Z",
+          "ringing": [],
+          "held": [],
+          "waiting": [
+            "A",
+            "B"
+          ],
+          "focusEndsAt": null,
+          "pending": []
+        }
+      ]
+    },
+    {
+      "name": "a hard alarm rings through focus",
+      "note": "",
+      "start": "2026-03-02T09:00:00.000Z",
+      "settings": {
+        "grace_minutes": 30,
+        "refire_seconds": 120
+      },
+      "info": {
+        "A": {
+          "title": "Wake up",
+          "maxSnoozes": 2,
+          "snoozeMinutes": 5,
+          "level": "hard"
+        },
+        "B": {
+          "title": "Read",
+          "maxSnoozes": 2,
+          "snoozeMinutes": 5,
+          "level": "normal"
+        }
+      },
+      "occurrences": [
+        {
+          "event": "A",
+          "at": "2026-03-02T09:01:00.000Z"
+        },
+        {
+          "event": "B",
+          "at": "2026-03-02T09:01:00.000Z"
+        }
+      ],
+      "steps": [
+        {
+          "at": "2026-03-02T09:00:00.000Z",
+          "action": "focusStart",
+          "minutes": 60
+        },
+        {
+          "at": "2026-03-02T09:01:00.000Z",
+          "ringing": [
+            {
+              "event": "A",
+              "at": "2026-03-02T09:01:00.000Z",
+              "title": "Wake up",
+              "snoozesLeft": 2,
+              "snoozeLabel": "Snooze 5 min · 2 left",
+              "noticeShown": false,
+              "level": "hard"
+            }
+          ],
+          "held": [
+            "B"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "an alarm without a level rings through focus",
+      "note": "A push from before levels: never held back by mistake.",
+      "start": "2026-03-02T09:00:00.000Z",
+      "settings": {
+        "grace_minutes": 30,
+        "refire_seconds": 120
+      },
+      "info": {
+        "A": {
+          "title": "Read",
+          "maxSnoozes": 2,
+          "snoozeMinutes": 5
+        }
+      },
+      "occurrences": [
+        {
+          "event": "A",
+          "at": "2026-03-02T09:01:00.000Z"
+        }
+      ],
+      "steps": [
+        {
+          "at": "2026-03-02T09:00:00.000Z",
+          "action": "focusStart",
+          "minutes": 60
+        },
+        {
+          "at": "2026-03-02T09:01:00.000Z",
+          "ringing": [
+            {
+              "event": "A",
+              "at": "2026-03-02T09:01:00.000Z",
+              "title": "Read",
+              "snoozesLeft": 2,
+              "snoozeLabel": "Snooze 5 min · 2 left",
+              "noticeShown": false,
+              "level": "hard"
+            }
+          ],
+          "held": []
+        }
+      ]
+    },
+    {
+      "name": "a prayer inside its window rings through focus whatever its level",
+      "note": "",
+      "start": "2026-03-02T09:00:00.000Z",
+      "settings": {
+        "grace_minutes": 30,
+        "refire_seconds": 120
+      },
+      "info": {
+        "A": {
+          "title": "Dhuhr",
+          "maxSnoozes": 2,
+          "snoozeMinutes": 5,
+          "level": "normal"
+        }
+      },
+      "occurrences": [
+        {
+          "event": "A",
+          "at": "2026-03-02T09:01:00.000Z",
+          "windowEnd": "2026-03-02T12:00:00.000Z"
+        }
+      ],
+      "steps": [
+        {
+          "at": "2026-03-02T09:00:00.000Z",
+          "action": "focusStart",
+          "minutes": 60
+        },
+        {
+          "at": "2026-03-02T09:01:00.000Z",
+          "ringing": [
+            {
+              "event": "A",
+              "at": "2026-03-02T09:01:00.000Z",
+              "title": "Dhuhr",
+              "snoozesLeft": 0,
+              "snoozeLabel": null,
+              "noticeShown": false
+            }
+          ],
+          "held": []
+        }
+      ]
+    },
+    {
+      "name": "a snooze that ends during focus is held",
+      "note": "Snoozed before focus started, due during it.",
+      "start": "2026-03-02T09:00:00.000Z",
+      "settings": {
+        "grace_minutes": 30,
+        "refire_seconds": 120
+      },
+      "info": {
+        "A": {
+          "title": "Read",
+          "maxSnoozes": 2,
+          "snoozeMinutes": 5,
+          "level": "normal"
+        }
+      },
+      "occurrences": [
+        {
+          "event": "A",
+          "at": "2026-03-02T09:01:00.000Z"
+        }
+      ],
+      "steps": [
+        {
+          "at": "2026-03-02T09:02:00.000Z",
+          "action": "snooze",
+          "event": "A",
+          "ringing": []
+        },
+        {
+          "at": "2026-03-02T09:03:00.000Z",
+          "action": "focusStart",
+          "minutes": 30
+        },
+        {
+          "at": "2026-03-02T09:07:00.000Z",
+          "ringing": [],
+          "held": [
+            "A"
+          ]
+        },
+        {
+          "at": "2026-03-02T09:33:00.000Z",
+          "ringing": [],
+          "waiting": [
+            "A"
+          ]
+        },
+        {
+          "at": "2026-03-02T09:34:00.000Z",
+          "action": "answer",
+          "how": "done",
+          "event": "A",
+          "waiting": [],
+          "pending": [
+            {
+              "event": "A",
+              "at": "2026-03-02T09:01:00.000Z",
+              "snoozesUsed": 1,
+              "record": "done"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "stopping focus early lists what it held at once",
+      "note": "",
+      "start": "2026-03-02T09:00:00.000Z",
+      "settings": {
+        "grace_minutes": 30,
+        "refire_seconds": 120
+      },
+      "info": {
+        "A": {
+          "title": "Read",
+          "maxSnoozes": 2,
+          "snoozeMinutes": 5,
+          "level": "normal"
+        }
+      },
+      "occurrences": [
+        {
+          "event": "A",
+          "at": "2026-03-02T09:01:00.000Z"
+        }
+      ],
+      "steps": [
+        {
+          "at": "2026-03-02T09:00:00.000Z",
+          "action": "focusStart",
+          "minutes": null,
+          "focusEndsAt": "2026-03-02T21:00:00.000Z"
+        },
+        {
+          "at": "2026-03-02T09:05:00.000Z",
+          "action": "focusStop",
+          "ringing": [],
+          "held": [],
+          "waiting": [
+            "A"
+          ],
+          "focusEndsAt": null
+        }
+      ]
+    },
+    {
+      "name": "a focus nobody ends stops after 12 hours and alarms ring again",
+      "note": "Until stopped has a limit, so a forgotten focus cannot silence alarms for days.",
+      "start": "2026-03-02T09:00:00.000Z",
+      "settings": {
+        "grace_minutes": 30,
+        "refire_seconds": 120
+      },
+      "info": {
+        "A": {
+          "title": "Read",
+          "maxSnoozes": 2,
+          "snoozeMinutes": 5,
+          "level": "normal"
+        }
+      },
+      "occurrences": [
+        {
+          "event": "A",
+          "at": "2026-03-02T21:30:00.000Z"
+        }
+      ],
+      "steps": [
+        {
+          "at": "2026-03-02T09:00:00.000Z",
+          "action": "focusStart",
+          "minutes": null
+        },
+        {
+          "at": "2026-03-02T21:30:00.000Z",
+          "ringing": [
+            {
+              "event": "A",
+              "at": "2026-03-02T21:30:00.000Z",
+              "title": "Read",
+              "snoozesLeft": 2,
+              "snoozeLabel": "Snooze 5 min · 2 left",
+              "noticeShown": false,
+              "level": "normal"
+            }
+          ],
+          "waiting": []
+        }
+      ]
+    },
+    {
+      "name": "an alarm due the moment focus ends rings",
+      "note": "",
+      "start": "2026-03-02T09:00:00.000Z",
+      "settings": {
+        "grace_minutes": 30,
+        "refire_seconds": 120
+      },
+      "info": {
+        "A": {
+          "title": "Read",
+          "maxSnoozes": 2,
+          "snoozeMinutes": 5,
+          "level": "normal"
+        }
+      },
+      "occurrences": [
+        {
+          "event": "A",
+          "at": "2026-03-02T09:25:00.000Z"
+        }
+      ],
+      "steps": [
+        {
+          "at": "2026-03-02T09:00:00.000Z",
+          "action": "focusStart",
+          "minutes": 25
+        },
+        {
+          "at": "2026-03-02T09:25:00.000Z",
+          "ringing": [
+            {
+              "event": "A",
+              "at": "2026-03-02T09:25:00.000Z",
+              "title": "Read",
+              "snoozesLeft": 2,
+              "snoozeLabel": "Snooze 5 min · 2 left",
+              "noticeShown": false
+            }
+          ],
+          "held": [],
+          "waiting": []
+        }
+      ]
+    },
+    {
+      "name": "moving a held alarm rings it again later, at its level",
+      "note": "A normal rings; B soft goes back to waiting.",
+      "start": "2026-03-02T09:00:00.000Z",
+      "settings": {
+        "grace_minutes": 30,
+        "refire_seconds": 120
+      },
+      "info": {
+        "A": {
+          "title": "Read",
+          "maxSnoozes": 2,
+          "snoozeMinutes": 5,
+          "level": "normal"
+        },
+        "B": {
+          "title": "Nap",
+          "maxSnoozes": 2,
+          "snoozeMinutes": 5,
+          "level": "soft"
+        }
+      },
+      "occurrences": [
+        {
+          "event": "A",
+          "at": "2026-03-02T09:01:00.000Z"
+        },
+        {
+          "event": "B",
+          "at": "2026-03-02T09:01:00.000Z"
+        }
+      ],
+      "steps": [
+        {
+          "at": "2026-03-02T09:00:00.000Z",
+          "action": "focusStart",
+          "minutes": 25
+        },
+        {
+          "at": "2026-03-02T09:26:00.000Z",
+          "action": "answer",
+          "how": "move",
+          "minutes": 30,
+          "event": "A",
+          "ringing": [],
+          "waiting": [
+            "B"
+          ]
+        },
+        {
+          "at": "2026-03-02T09:27:00.000Z",
+          "action": "answer",
+          "how": "move",
+          "minutes": 30,
+          "event": "B",
+          "ringing": [],
+          "waiting": []
+        },
+        {
+          "at": "2026-03-02T09:56:00.000Z",
+          "ringing": [
+            {
+              "event": "A",
+              "at": "2026-03-02T09:01:00.000Z",
+              "title": "Read",
+              "snoozesLeft": 2,
+              "snoozeLabel": "Snooze 5 min · 2 left",
+              "noticeShown": false
+            }
+          ],
+          "waiting": []
+        },
+        {
+          "at": "2026-03-02T09:57:00.000Z",
+          "waiting": [
+            "B"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "a newer occurrence replaces the held one of the same alarm",
+      "note": "",
+      "start": "2026-03-02T09:00:00.000Z",
+      "settings": {
+        "grace_minutes": 30,
+        "refire_seconds": 120
+      },
+      "info": {
+        "A": {
+          "title": "Stand up",
+          "maxSnoozes": 2,
+          "snoozeMinutes": 5,
+          "level": "normal"
+        }
+      },
+      "occurrences": [
+        {
+          "event": "A",
+          "at": "2026-03-02T09:01:00.000Z"
+        },
+        {
+          "event": "A",
+          "at": "2026-03-02T10:01:00.000Z"
+        }
+      ],
+      "steps": [
+        {
+          "at": "2026-03-02T09:00:00.000Z",
+          "action": "focusStart",
+          "minutes": 50
+        },
+        {
+          "at": "2026-03-02T09:50:00.000Z",
+          "waiting": [
+            "A"
+          ]
+        },
+        {
+          "at": "2026-03-02T10:01:00.000Z",
+          "ringing": [
+            {
+              "event": "A",
+              "at": "2026-03-02T10:01:00.000Z",
+              "title": "Stand up",
+              "snoozesLeft": 2,
+              "snoozeLabel": "Snooze 5 min · 2 left",
+              "noticeShown": false
+            }
+          ],
+          "waiting": []
+        }
+      ]
+    },
+    {
+      "name": "a held alarm done on another device leaves the list",
+      "note": "",
+      "start": "2026-03-02T09:00:00.000Z",
+      "settings": {
+        "grace_minutes": 30,
+        "refire_seconds": 120
+      },
+      "info": {
+        "A": {
+          "title": "Read",
+          "maxSnoozes": 2,
+          "snoozeMinutes": 5,
+          "level": "normal"
+        }
+      },
+      "occurrences": [
+        {
+          "event": "A",
+          "at": "2026-03-02T09:01:00.000Z"
+        }
+      ],
+      "steps": [
+        {
+          "at": "2026-03-02T09:00:00.000Z",
+          "action": "focusStart",
+          "minutes": 25
+        },
+        {
+          "at": "2026-03-02T09:05:00.000Z",
+          "held": [
+            "A"
+          ]
+        },
+        {
+          "at": "2026-03-02T09:06:00.000Z",
+          "push": {
+            "info": {
+              "A": {
+                "title": "Read",
+                "maxSnoozes": 2,
+                "snoozeMinutes": 5,
+                "level": "normal"
+              }
+            },
+            "occurrences": [
+              {
+                "event": "A",
+                "at": "2026-03-02T09:01:00.000Z",
+                "completed": true
+              }
+            ]
+          },
+          "held": []
+        },
+        {
+          "at": "2026-03-02T09:25:00.000Z",
+          "waiting": [],
+          "ringing": []
+        }
+      ]
+    },
+    {
+      "name": "opening a choice silences the alarm for 60 seconds, then it sounds again from its quiet start",
+      "note": "quiet: no sound now. soundFrom: where the volume ramp starts.",
+      "start": "2026-03-02T09:00:00.000Z",
+      "settings": {
+        "grace_minutes": 30,
+        "refire_seconds": 120
+      },
+      "info": {
+        "A": {
+          "title": "Read",
+          "maxSnoozes": 2,
+          "snoozeMinutes": 5,
+          "level": "normal"
+        }
+      },
+      "occurrences": [
+        {
+          "event": "A",
+          "at": "2026-03-02T09:01:00.000Z"
+        }
+      ],
+      "steps": [
+        {
+          "at": "2026-03-02T09:01:00.000Z",
+          "ringing": [
+            {
+              "event": "A",
+              "at": "2026-03-02T09:01:00.000Z",
+              "title": "Read",
+              "snoozesLeft": 2,
+              "snoozeLabel": "Snooze 5 min · 2 left",
+              "noticeShown": false,
+              "quiet": false,
+              "soundFrom": "2026-03-02T09:01:00.000Z"
+            }
+          ]
+        },
+        {
+          "at": "2026-03-02T09:01:20.000Z",
+          "action": "decide",
+          "open": true,
+          "event": "A",
+          "ringing": [
+            {
+              "event": "A",
+              "at": "2026-03-02T09:01:00.000Z",
+              "title": "Read",
+              "snoozesLeft": 2,
+              "snoozeLabel": "Snooze 5 min · 2 left",
+              "noticeShown": false,
+              "quiet": true
+            }
+          ]
+        },
+        {
+          "at": "2026-03-02T09:02:19.000Z",
+          "ringing": [
+            {
+              "event": "A",
+              "at": "2026-03-02T09:01:00.000Z",
+              "title": "Read",
+              "snoozesLeft": 2,
+              "snoozeLabel": "Snooze 5 min · 2 left",
+              "noticeShown": false,
+              "quiet": true
+            }
+          ]
+        },
+        {
+          "at": "2026-03-02T09:02:20.000Z",
+          "ringing": [
+            {
+              "event": "A",
+              "at": "2026-03-02T09:01:00.000Z",
+              "title": "Read",
+              "snoozesLeft": 2,
+              "snoozeLabel": "Snooze 5 min · 2 left",
+              "noticeShown": false,
+              "quiet": false,
+              "soundFrom": "2026-03-02T09:02:20.000Z"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "going back to the alarm sounds it again at once, from its quiet start",
+      "note": "",
+      "start": "2026-03-02T09:00:00.000Z",
+      "settings": {
+        "grace_minutes": 30,
+        "refire_seconds": 120
+      },
+      "info": {
+        "A": {
+          "title": "Read",
+          "maxSnoozes": 2,
+          "snoozeMinutes": 5,
+          "level": "normal"
+        }
+      },
+      "occurrences": [
+        {
+          "event": "A",
+          "at": "2026-03-02T09:01:00.000Z"
+        }
+      ],
+      "steps": [
+        {
+          "at": "2026-03-02T09:01:20.000Z",
+          "action": "decide",
+          "open": true,
+          "event": "A",
+          "ringing": [
+            {
+              "event": "A",
+              "at": "2026-03-02T09:01:00.000Z",
+              "title": "Read",
+              "snoozesLeft": 2,
+              "snoozeLabel": "Snooze 5 min · 2 left",
+              "noticeShown": false,
+              "quiet": true
+            }
+          ]
+        },
+        {
+          "at": "2026-03-02T09:01:30.000Z",
+          "action": "decide",
+          "open": false,
+          "event": "A",
+          "ringing": [
+            {
+              "event": "A",
+              "at": "2026-03-02T09:01:00.000Z",
+              "title": "Read",
+              "snoozesLeft": 2,
+              "snoozeLabel": "Snooze 5 min · 2 left",
+              "noticeShown": false,
+              "quiet": false,
+              "soundFrom": "2026-03-02T09:01:30.000Z"
+            }
+          ]
+        },
+        {
+          "at": "2026-03-02T09:02:20.000Z",
+          "ringing": [
+            {
+              "event": "A",
+              "at": "2026-03-02T09:01:00.000Z",
+              "title": "Read",
+              "snoozesLeft": 2,
+              "snoozeLabel": "Snooze 5 min · 2 left",
+              "noticeShown": false,
+              "quiet": false,
+              "soundFrom": "2026-03-02T09:01:30.000Z"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "each further choice starts the 60 seconds again",
+      "note": "I can't do it, then Other.",
+      "start": "2026-03-02T09:00:00.000Z",
+      "settings": {
+        "grace_minutes": 30,
+        "refire_seconds": 120
+      },
+      "info": {
+        "A": {
+          "title": "Read",
+          "maxSnoozes": 2,
+          "snoozeMinutes": 5,
+          "level": "normal"
+        }
+      },
+      "occurrences": [
+        {
+          "event": "A",
+          "at": "2026-03-02T09:01:00.000Z"
+        }
+      ],
+      "steps": [
+        {
+          "at": "2026-03-02T09:01:20.000Z",
+          "action": "decide",
+          "open": true,
+          "event": "A"
+        },
+        {
+          "at": "2026-03-02T09:02:10.000Z",
+          "action": "decide",
+          "open": true,
+          "event": "A"
+        },
+        {
+          "at": "2026-03-02T09:03:09.000Z",
+          "ringing": [
+            {
+              "event": "A",
+              "at": "2026-03-02T09:01:00.000Z",
+              "title": "Read",
+              "snoozesLeft": 2,
+              "snoozeLabel": "Snooze 5 min · 2 left",
+              "noticeShown": false,
+              "quiet": true
+            }
+          ]
+        },
+        {
+          "at": "2026-03-02T09:03:10.000Z",
+          "ringing": [
+            {
+              "event": "A",
+              "at": "2026-03-02T09:01:00.000Z",
+              "title": "Read",
+              "snoozesLeft": 2,
+              "snoozeLabel": "Snooze 5 min · 2 left",
+              "noticeShown": false,
+              "quiet": false,
+              "soundFrom": "2026-03-02T09:03:10.000Z"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "a hard alarm is silent while deciding too, and closing the screen still brings it back",
+      "note": "",
+      "start": "2026-03-02T09:00:00.000Z",
+      "settings": {
+        "grace_minutes": 30,
+        "refire_seconds": 120
+      },
+      "info": {
+        "A": {
+          "title": "Wake up",
+          "maxSnoozes": 2,
+          "snoozeMinutes": 5,
+          "level": "hard"
+        }
+      },
+      "occurrences": [
+        {
+          "event": "A",
+          "at": "2026-03-02T09:01:00.000Z"
+        }
+      ],
+      "steps": [
+        {
+          "at": "2026-03-02T09:01:20.000Z",
+          "action": "decide",
+          "open": true,
+          "event": "A",
+          "ringing": [
+            {
+              "event": "A",
+              "at": "2026-03-02T09:01:00.000Z",
+              "title": "Wake up",
+              "snoozesLeft": 2,
+              "snoozeLabel": "Snooze 5 min · 2 left",
+              "noticeShown": false,
+              "quiet": true
+            }
+          ]
+        },
+        {
+          "at": "2026-03-02T09:01:30.000Z",
+          "action": "close",
+          "event": "A",
+          "ringing": []
+        },
+        {
+          "at": "2026-03-02T09:03:30.000Z",
+          "ringing": [
+            {
+              "event": "A",
+              "at": "2026-03-02T09:01:00.000Z",
+              "title": "Wake up",
+              "snoozesLeft": 2,
+              "snoozeLabel": "Snooze 5 min · 2 left",
+              "noticeShown": false,
+              "quiet": false,
+              "soundFrom": "2026-03-02T09:03:30.000Z"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "a clock moved back while deciding does not stretch the silence",
+      "note": "",
+      "start": "2026-03-02T09:00:00.000Z",
+      "settings": {
+        "grace_minutes": 30,
+        "refire_seconds": 120
+      },
+      "info": {
+        "A": {
+          "title": "Wake up",
+          "maxSnoozes": 2,
+          "snoozeMinutes": 5,
+          "level": "hard"
+        }
+      },
+      "occurrences": [
+        {
+          "event": "A",
+          "at": "2026-03-02T09:01:00.000Z"
+        }
+      ],
+      "steps": [
+        {
+          "at": "2026-03-02T09:01:20.000Z",
+          "action": "decide",
+          "open": true,
+          "event": "A",
+          "ringing": [
+            {
+              "event": "A",
+              "at": "2026-03-02T09:01:00.000Z",
+              "title": "Wake up",
+              "snoozesLeft": 2,
+              "snoozeLabel": "Snooze 5 min · 2 left",
+              "noticeShown": false,
+              "quiet": true
+            }
+          ]
+        },
+        {
+          "at": "2026-03-02T07:00:00.000Z",
+          "push": {
+            "info": {
+              "A": {
+                "title": "Wake up",
+                "maxSnoozes": 2,
+                "snoozeMinutes": 5,
+                "level": "hard"
+              }
+            },
+            "occurrences": [
+              {
+                "event": "A",
+                "at": "2026-03-02T09:01:00.000Z"
+              }
+            ]
+          },
+          "ringing": [
+            {
+              "event": "A",
+              "at": "2026-03-02T09:01:00.000Z",
+              "title": "Wake up",
+              "snoozesLeft": 2,
+              "snoozeLabel": "Snooze 5 min · 2 left",
+              "noticeShown": false,
+              "quiet": false,
+              "soundFrom": "2026-03-02T07:00:00.000Z"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "only a skippable alarm can be skipped freely",
+      "note": "A is marked fine to skip, B is not: its free skip is refused and it keeps ringing.",
+      "start": "2026-03-02T09:00:00.000Z",
+      "settings": {
+        "grace_minutes": 30,
+        "refire_seconds": 120
+      },
+      "info": {
+        "A": {
+          "title": "Walk",
+          "maxSnoozes": 2,
+          "snoozeMinutes": 5,
+          "level": "normal",
+          "skippable": true
+        },
+        "B": {
+          "title": "Read",
+          "maxSnoozes": 2,
+          "snoozeMinutes": 5,
+          "level": "normal"
+        }
+      },
+      "occurrences": [
+        {
+          "event": "A",
+          "at": "2026-03-02T09:01:00.000Z"
+        },
+        {
+          "event": "B",
+          "at": "2026-03-02T09:01:00.000Z"
+        }
+      ],
+      "steps": [
+        {
+          "at": "2026-03-02T09:02:00.000Z",
+          "action": "skip",
+          "reason": "skipped",
+          "event": "A",
+          "ringing": [
+            {
+              "event": "B",
+              "at": "2026-03-02T09:01:00.000Z",
+              "title": "Read",
+              "snoozesLeft": 2,
+              "snoozeLabel": "Snooze 5 min · 2 left",
+              "noticeShown": false
+            }
+          ],
+          "pending": [
+            {
+              "event": "A",
+              "at": "2026-03-02T09:01:00.000Z",
+              "snoozesUsed": 0,
+              "record": "skipped"
+            }
+          ]
+        },
+        {
+          "at": "2026-03-02T09:03:00.000Z",
+          "action": "skip",
+          "reason": "skipped",
+          "event": "B",
+          "ringing": [
+            {
+              "event": "B",
+              "at": "2026-03-02T09:01:00.000Z",
+              "title": "Read",
+              "snoozesLeft": 2,
+              "snoozeLabel": "Snooze 5 min · 2 left",
+              "noticeShown": false
+            }
+          ]
+        },
+        {
+          "at": "2026-03-02T09:04:00.000Z",
+          "action": "skip",
+          "reason": "work",
+          "event": "B",
+          "ringing": [],
+          "pending": [
+            {
+              "event": "A",
+              "at": "2026-03-02T09:01:00.000Z",
+              "snoozesUsed": 0,
+              "record": "skipped"
+            },
+            {
+              "event": "B",
+              "at": "2026-03-02T09:01:00.000Z",
+              "snoozesUsed": 0,
+              "record": "work"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "the minimum version is a half completion, and only where one exists",
+      "note": "",
+      "start": "2026-03-02T09:00:00.000Z",
+      "settings": {
+        "grace_minutes": 30,
+        "refire_seconds": 120
+      },
+      "info": {
+        "A": {
+          "title": "Study",
+          "maxSnoozes": 2,
+          "snoozeMinutes": 5,
+          "level": "normal",
+          "minVersion": "10 minutes"
+        },
+        "B": {
+          "title": "Read",
+          "maxSnoozes": 2,
+          "snoozeMinutes": 5,
+          "level": "normal"
+        }
+      },
+      "occurrences": [
+        {
+          "event": "A",
+          "at": "2026-03-02T09:01:00.000Z"
+        },
+        {
+          "event": "B",
+          "at": "2026-03-02T09:01:00.000Z"
+        }
+      ],
+      "steps": [
+        {
+          "at": "2026-03-02T09:02:00.000Z",
+          "action": "doneMinimum",
+          "event": "B",
+          "ringing": [
+            {
+              "event": "A",
+              "at": "2026-03-02T09:01:00.000Z",
+              "title": "Study",
+              "snoozesLeft": 2,
+              "snoozeLabel": "Snooze 5 min · 2 left",
+              "noticeShown": false
+            },
+            {
+              "event": "B",
+              "at": "2026-03-02T09:01:00.000Z",
+              "title": "Read",
+              "snoozesLeft": 2,
+              "snoozeLabel": "Snooze 5 min · 2 left",
+              "noticeShown": false
+            }
+          ]
+        },
+        {
+          "at": "2026-03-02T09:02:00.000Z",
+          "action": "doneMinimum",
+          "event": "A",
+          "ringing": [
+            {
+              "event": "B",
+              "at": "2026-03-02T09:01:00.000Z",
+              "title": "Read",
+              "snoozesLeft": 2,
+              "snoozeLabel": "Snooze 5 min · 2 left",
+              "noticeShown": false
+            }
+          ],
+          "pending": [
+            {
+              "event": "A",
+              "at": "2026-03-02T09:01:00.000Z",
+              "snoozesUsed": 0,
+              "record": "done",
+              "percent": 50
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "hidden details: the screen says Alarm, whatever the title",
+      "note": "shownTitle and shownMinVersion are what the alarm screen gets.",
+      "start": "2026-03-02T09:00:00.000Z",
+      "settings": {
+        "grace_minutes": 30,
+        "refire_seconds": 120,
+        "hideDetails": true
+      },
+      "info": {
+        "A": {
+          "title": "Doctor",
+          "maxSnoozes": 2,
+          "snoozeMinutes": 5,
+          "level": "normal",
+          "minVersion": "Call the clinic"
+        }
+      },
+      "occurrences": [
+        {
+          "event": "A",
+          "at": "2026-03-02T09:01:00.000Z"
+        }
+      ],
+      "steps": [
+        {
+          "at": "2026-03-02T09:01:00.000Z",
+          "ringing": [
+            {
+              "event": "A",
+              "at": "2026-03-02T09:01:00.000Z",
+              "title": "Doctor",
+              "snoozesLeft": 2,
+              "snoozeLabel": "Snooze 5 min · 2 left",
+              "noticeShown": false,
+              "shownTitle": "Alarm",
+              "shownMinVersion": "the smallest version"
+            }
+          ]
         }
       ]
     }

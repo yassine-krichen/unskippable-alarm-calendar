@@ -4,14 +4,18 @@ import type {
   EventWriteInput,
   ExamRow,
   ExamWriteInput,
+  GoalRow,
+  GoalWriteInput,
   ModeActivationRow,
   ModeRuleRow,
   Settings,
+  TaskRow,
+  TaskWriteInput,
 } from '@alarm-calendar/core';
 
 import type { EventPatch, ExamPatch, ManualSwitchRequest, RuleValues, Store } from '../store/store';
 
-import type { JournalOp } from './journal';
+import type { JournalOp } from './change-log';
 
 const asRecord = (row: object): Record<string, unknown> => ({ ...row });
 
@@ -38,6 +42,30 @@ export class Recorder {
   async updateEvent(before: EventRow, patch: EventPatch): Promise<EventRow> {
     const after = await this.store.updateEvent(before.id, patch);
     this.ops.push({ table: 'events', kind: 'update', id: before.id, before: asRecord(before), after: asRecord(after) });
+    return after;
+  }
+
+  async createTasks(inputs: TaskWriteInput[]): Promise<TaskRow[]> {
+    const rows = await this.store.insertTasks(inputs);
+    for (const row of rows) this.ops.push({ table: 'tasks', kind: 'insert', id: row.id, before: null, after: asRecord(row) });
+    return rows;
+  }
+
+  async updateTask(before: TaskRow, patch: TaskWriteInput): Promise<TaskRow> {
+    const after = await this.store.updateTask(before.id, patch);
+    this.ops.push({ table: 'tasks', kind: 'update', id: before.id, before: asRecord(before), after: asRecord(after) });
+    return after;
+  }
+
+  async createGoal(input: GoalWriteInput): Promise<GoalRow> {
+    const row = await this.store.insertGoal(input);
+    this.ops.push({ table: 'goals', kind: 'insert', id: row.id, before: null, after: asRecord(row) });
+    return row;
+  }
+
+  async updateGoal(before: GoalRow, patch: GoalWriteInput): Promise<GoalRow> {
+    const after = await this.store.updateGoal(before.id, patch);
+    this.ops.push({ table: 'goals', kind: 'update', id: before.id, before: asRecord(before), after: asRecord(after) });
     return after;
   }
 

@@ -2,14 +2,16 @@ import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { app, dialog, ipcMain, Menu, nativeImage, net, powerMonitor, session, shell, Tray } from 'electron';
-import type { BrowserWindow, IpcMainInvokeEvent } from 'electron';
-import { buildSchedulePayload, LATEST_RELEASE_PAGE_URL } from '@alarm-calendar/core';
+import { app, dialog, ipcMain, Menu, nativeImage, net, Notification, powerMonitor, session, shell, Tray } from 'electron';
+import type { BrowserWindow, IpcMainInvokeEvent, MenuItemConstructorOptions } from 'electron';
+import { buildSchedulePayload, FOCUS_PRESET_MINUTES, LATEST_RELEASE_PAGE_URL } from '@alarm-calendar/core';
 import type {
   ChooseCustomSoundResult,
   CustomSoundData,
   CustomSoundInfo,
   DesktopUpdateCheck,
+  FocusSession,
+  FocusStatus,
   ScheduleResult,
 } from '@alarm-calendar/core';
 
@@ -26,11 +28,12 @@ import {
   serveAppFromDisk,
 } from './app-server';
 import { SUPABASE_ORIGIN } from './build-env';
+import { adoptOldLoginItem } from './autostart';
 import { createCachePersister, emptyCache, loadCache, persistWithRetry } from './cache';
 import type { CacheData } from './cache';
 import { CompletionFlusher } from './completion-flusher';
 import { CUSTOM_SOUND_EXTENSIONS, CustomSoundStore } from './custom-sound';
-import { resolveConfig, resolveUserDataDir, START_HIDDEN_ARG } from './config';
+import { resolveConfig, resolveUserDataDir } from './config';
 import { buildDevSeed } from './dev-seed';
 import {
   parseBoolean,
@@ -40,12 +43,20 @@ import {
   parseSessionPayload,
   upgradeLegacyPayload,
 } from './desktop-payloads';
-import { parseCantNowRequest, parseLaterRequest } from './later-request';
+import {
+  parseAnswerWaitingRequest,
+  parseCantNowRequest,
+  parseDecidingRequest,
+  parseFocusMinutes,
+  parseLaterRequest,
+  parseSkipRequest,
+} from './later-request';
 import { createLogger } from './logger';
 import { MainWindow } from './main-window';
 import { AlarmScheduler, realTimers } from './scheduler';
 import { SupabaseCompletionSink } from './supabase-sink';
 import { createUpdateCheck } from './update-check';
+import { WaitingNotifications } from './waiting-notifications';
 
 const config = resolveConfig(process.env, app.isPackaged, process.argv);
 const appLocation = resolveAppLocation(config.appUrl);
@@ -54,11 +65,14 @@ registerAppScheme();
 
 // Retry cadence for completions that could not be sent (offline, expired token).
 const COMPLETION_FLUSH_INTERVAL_MS = 60_000;
+const APP_ID = 'com.yassine.alarmcalendar';
 
 // Explicit userData so the scoped package name never becomes a folder name, and so dev and
 // seeded test runs never touch real data. The single-instance lock below is keyed by this
 // folder, so a seeded run (own folder, no real alarms) can run beside the daily dev app.
 app.setName('Alarm Calendar');
+// Windows shows no notification from an app without an id; the same one as the installer's (electron-builder appId).
+app.setAppUserModelId(APP_ID);
 app.setPath('userData', resolveUserDataDir(process.env, app.isPackaged, app.getPath('appData')));
 
 const log = createLogger(join(app.getPath('userData'), 'main.log'));
@@ -78,7 +92,7 @@ let devAutostart = false;
 
 function readAutostart(): boolean {
   if (!canPersistAutostart) return devAutostart;
-  return app.getLoginItemSettings({ args: [START_HIDDEN_ARG] }).openAtLogin;
+  return app.getLoginItemSettings().openAtLogin;
 }
 
 function writeAutostart(enabled: boolean): void {
@@ -87,8 +101,8 @@ function writeAutostart(enabled: boolean): void {
     log('autostart.dev_flag_only', { openAtLogin: enabled });
     return;
   }
-  // --hidden: an autostarted app sits in the tray, it does not open a window at login.
-  app.setLoginItemSettings({ openAtLogin: enabled, args: [START_HIDDEN_ARG] });
+  // No --hidden: the calendar opens on screen at sign-in, so the day is seen (the owner's choice).
+  app.setLoginItemSettings({ openAtLogin: enabled });
   log('autostart.applied', { openAtLogin: enabled });
 }
 
@@ -195,6 +209,12 @@ function startAlarmEngine(): void {
     onClosed: (occurrenceId) => scheduler.windowClosed(occurrenceId),
     log,
   });
+  const waitingNotifications = new WaitingNotifications({
+    create: (options) => (Notification.isSupported() ? new Notification(options) : null),
+    onOpen: () => mainWindow.open(),
+    hideDetails: () => cache.settings?.hideDetails === true,
+    log,
+  });
   scheduler = new AlarmScheduler({
     cache,
     persist,
@@ -205,8 +225,9 @@ function startAlarmEngine(): void {
     onDismiss: (occurrenceId) => alarmWindows.close(occurrenceId),
     afterEvaluate: () => {
       alarmWindows.ensureVisible();
-      refreshTrayMenu(scheduler.hasActiveOccurrences());
+      refreshTrayMenu(scheduler.hasActiveOccurrences(), scheduler.getFocusStatus().session);
     },
+    onWaiting: (waiting, fresh) => waitingNotifications.update(waiting, fresh),
     log,
   });
   const flusher = new CompletionFlusher({
@@ -227,7 +248,7 @@ function startAlarmEngine(): void {
   setInterval(() => {
     if (flusher.hasPending()) void flusher.flush();
   }, COMPLETION_FLUSH_INTERVAL_MS);
-  createTray(mainWindow);
+  createTray(mainWindow, scheduler);
   watchPowerEvents(scheduler);
 
   if (config.devSeed && config.devSeedReset) {
@@ -257,9 +278,9 @@ function startAlarmEngine(): void {
   }
   log('scheduler.started', { events: cache.events.length });
 
+  if (canPersistAutostart) adoptOldLoginItem(app, APP_ID, log);
   applyAutostartDefault(cache, () => persist(cache));
-  // The window exists from launch so the app can sync from Supabase in the background;
-  // an autostarted launch stays in the tray.
+  // The window exists from launch so the app can sync from Supabase in the background.
   mainWindow.warm();
   if (!config.startHidden) mainWindow.open();
 }
@@ -329,6 +350,39 @@ function registerAlarmIpc(
     const ok = scheduler.cantNow(occurrenceId, request.shown);
     if (ok) alarmWindows.close(occurrenceId);
     return { ok };
+  });
+
+  ipcMain.handle(ALARM_CHANNELS.skip, (event, payload: unknown): ActionResult => {
+    const request = parseSkipRequest(payload);
+    if (request === null) return { ok: false };
+    const occurrenceId = authorize(event, request.occurrenceId);
+    if (occurrenceId === null) return { ok: false };
+    const ok = scheduler.skip(occurrenceId, request.reason, request.note);
+    if (ok) {
+      alarmWindows.close(occurrenceId);
+      void flusher.flush();
+    }
+    return { ok };
+  });
+
+  ipcMain.handle(ALARM_CHANNELS.doneMinimum, (event, payload: unknown): ActionResult => {
+    const occurrenceId = authorize(event, payload);
+    if (occurrenceId === null) return { ok: false };
+    const ok = scheduler.doneMinimum(occurrenceId);
+    if (ok) {
+      alarmWindows.close(occurrenceId);
+      void flusher.flush();
+    }
+    return { ok };
+  });
+
+  ipcMain.handle(ALARM_CHANNELS.deciding, (event, payload: unknown): AlarmView | null => {
+    const request = parseDecidingRequest(payload);
+    if (request === null) return null;
+    const occurrenceId = authorize(event, request.occurrenceId);
+    if (occurrenceId === null) return null;
+    scheduler.deciding(occurrenceId, request.open);
+    return scheduler.getAlarm(occurrenceId);
   });
 
   // Only a window that is ringing an occurrence may ask, and it gets the sound file's bytes, nothing else.
@@ -481,11 +535,68 @@ function registerDesktopIpc(
     if (!parseNoArguments(args).ok) throw new Error('unexpected arguments');
     await shell.openExternal(LATEST_RELEASE_PAGE_URL);
   });
+
+  ipcMain.handle(DESKTOP_CHANNELS.getFocusStatus, (event, ...args: unknown[]): FocusStatus => {
+    requireTrusted(event);
+    if (!parseNoArguments(args).ok) throw new Error('unexpected arguments');
+    return scheduler.getFocusStatus();
+  });
+
+  ipcMain.handle(DESKTOP_CHANNELS.startFocus, (event, payload: unknown): void => {
+    requireTrusted(event);
+    const minutes = parseFocusMinutes(payload);
+    if (minutes === undefined || !scheduler.startFocus(minutes)) throw new Error('invalid focus length');
+  });
+
+  ipcMain.handle(DESKTOP_CHANNELS.stopFocus, (event, ...args: unknown[]): void => {
+    requireTrusted(event);
+    if (!parseNoArguments(args).ok) throw new Error('unexpected arguments');
+    scheduler.stopFocus();
+  });
+
+  ipcMain.handle(DESKTOP_CHANNELS.answerWaiting, (event, payload: unknown): boolean => {
+    requireTrusted(event);
+    const request = parseAnswerWaitingRequest(payload);
+    if (request === null) return false;
+    const answered = scheduler.answerWaiting(request.occurrenceId, request.answer);
+    if (answered) void flusher.flush();
+    return answered;
+  });
 }
 
-function buildTrayMenu(mainWindow: MainWindow, blocked: boolean): Menu {
+function minutesLabel(minutes: number): string {
+  return minutes % 60 === 0 ? `${minutes / 60} ${minutes === 60 ? 'hour' : 'hours'}` : `${minutes} minutes`;
+}
+
+function focusMenu(scheduler: AlarmScheduler, focus: FocusSession | null): MenuItemConstructorOptions {
+  if (focus !== null) {
+    const until = new Date(focus.endsAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    return {
+      label: focus.openEnded ? 'Stop focus' : `Stop focus (until ${until})`,
+      click: () => scheduler.stopFocus(),
+    };
+  }
+  return {
+    label: 'Focus',
+    submenu: [
+      ...FOCUS_PRESET_MINUTES.map((minutes) => ({
+        label: minutesLabel(minutes),
+        click: () => scheduler.startFocus(minutes),
+      })),
+      { label: 'Until I stop it', click: () => scheduler.startFocus(null) },
+    ],
+  };
+}
+
+function buildTrayMenu(
+  mainWindow: MainWindow,
+  scheduler: AlarmScheduler,
+  blocked: boolean,
+  focus: FocusSession | null
+): Menu {
   return Menu.buildFromTemplate([
     { label: 'Open Alarm Calendar', click: () => mainWindow.open() },
+    focusMenu(scheduler, focus),
     { type: 'separator' },
     // Quitting would silence every alarm, so it is only possible once none is
     // ringing or snoozed.
@@ -497,25 +608,28 @@ function buildTrayMenu(mainWindow: MainWindow, blocked: boolean): Menu {
   ]);
 }
 
-let rebuildTrayMenu: ((blocked: boolean) => void) | null = null;
+let rebuildTrayMenu: ((blocked: boolean, focus: FocusSession | null) => void) | null = null;
+let trayFocusEndsAt: string | null = null;
 
-/** Rebuilds the tray menu only when the Quit state actually changes. */
-function refreshTrayMenu(blocked: boolean): void {
-  if (blocked === quitBlocked && rebuildTrayMenu !== null) return;
+/** Rebuilds the tray menu only when what it shows changes: whether Quit is allowed, and the focus session. */
+function refreshTrayMenu(blocked: boolean, focus: FocusSession | null): void {
+  const endsAt = focus?.endsAt ?? null;
+  if (blocked === quitBlocked && endsAt === trayFocusEndsAt && rebuildTrayMenu !== null) return;
   quitBlocked = blocked;
-  rebuildTrayMenu?.(blocked);
+  trayFocusEndsAt = endsAt;
+  rebuildTrayMenu?.(blocked, focus);
 }
 
-function createTray(mainWindow: MainWindow): void {
+function createTray(mainWindow: MainWindow, scheduler: AlarmScheduler): void {
   const icon = nativeImage.createFromPath(join(__dirname, 'tray.png'));
   if (icon.isEmpty()) log('tray.icon_missing');
   tray = new Tray(icon);
   tray.setToolTip('Alarm Calendar');
-  rebuildTrayMenu = (blocked) => {
-    tray?.setContextMenu(buildTrayMenu(mainWindow, blocked));
-    log('tray.menu_built', { quitBlocked: blocked });
+  rebuildTrayMenu = (blocked, focus) => {
+    tray?.setContextMenu(buildTrayMenu(mainWindow, scheduler, blocked, focus));
+    log('tray.menu_built', { quitBlocked: blocked, focus: focus !== null });
   };
-  rebuildTrayMenu(quitBlocked);
+  rebuildTrayMenu(quitBlocked, scheduler.getFocusStatus().session);
   tray.on('click', () => mainWindow.open());
   log('tray.created');
 }

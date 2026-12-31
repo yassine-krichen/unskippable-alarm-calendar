@@ -4,11 +4,16 @@ import type {
   EventRow,
   ExamRow,
   ExamWriteInput,
+  GoalRow,
+  GoalWriteInput,
+  MissRow,
   ModeActivationRow,
   ModeBehavior,
   ModeRow,
   ModeRuleRow,
   Settings,
+  TaskRow,
+  TaskWriteInput,
 } from '@alarm-calendar/core';
 
 /** The columns an alarm update may touch (everything but identity and the database's own columns). */
@@ -54,6 +59,16 @@ export interface Store {
   insertEvents(inputs: EventWriteInput[]): Promise<EventRow[]>;
   updateEvent(id: string, patch: EventPatch): Promise<EventRow>;
 
+  /** To-dos and things to buy, done and deleted (active = false) ones included. A task with a time has an alarm the database keeps in step. */
+  listTasks(): Promise<TaskRow[]>;
+  insertTasks(inputs: TaskWriteInput[]): Promise<TaskRow[]>;
+  updateTask(id: string, patch: TaskWriteInput): Promise<TaskRow>;
+
+  /** Goals, reached and deleted (active = false) ones included. */
+  listGoals(): Promise<GoalRow[]>;
+  insertGoal(input: GoalWriteInput): Promise<GoalRow>;
+  updateGoal(id: string, patch: GoalWriteInput): Promise<GoalRow>;
+
   listExams(): Promise<ExamRow[]>;
   insertExam(input: ExamWriteInput): Promise<ExamRow>;
   updateExam(id: string, patch: ExamPatch): Promise<ExamRow>;
@@ -80,6 +95,8 @@ export interface Store {
   getWallet(): Promise<WalletView | null>;
   /** Completions whose occurrence is at or after `sinceIso`; `complete` is false when the read was cut short. */
   listCompletions(sinceIso: string): Promise<{ rows: CompletionRow[]; complete: boolean }>;
+  /** What was not done since `sinceIso` and why, free skips included. Empty before the misses migration. */
+  listMisses(sinceIso: string): Promise<MissRow[]>;
   /**
    * Writes a 'done' completion (a made-up prayer: `doneAt` is after its window). A completion already there for
    * that occurrence is a conflict, never overwritten: the first write wins, as in the apps.

@@ -8,12 +8,14 @@ import { Journal } from '../src/journal/journal';
 import { main } from '../src/main';
 import type { Runtime } from '../src/runtime';
 
-import { MemoryStore } from './memory-store';
+import { MemoryStore } from '../src/store/memory-store';
 
 export const NOW = new Date('2026-11-08T10:00:00.000Z');
 
+type TestRuntime = Omit<Runtime, 'journal'> & { journal(): Journal };
+
 export interface Harness {
-  rt: Runtime;
+  rt: TestRuntime;
   store: MemoryStore;
   configDir: string;
   stdout: string[];
@@ -56,7 +58,7 @@ export function createHarness(options: HarnessOptions = {}): Harness {
   let journal: Journal | undefined;
   let auth: AuthService | undefined;
 
-  const rt: Runtime = {
+  const rt: TestRuntime = {
     env,
     platform: process.platform,
     cwd: configDir,

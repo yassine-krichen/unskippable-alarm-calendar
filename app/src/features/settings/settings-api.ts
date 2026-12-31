@@ -1,13 +1,17 @@
 import {
   SETTINGS_COLUMNS,
+  SETTINGS_OPTIONAL_COLUMNS,
   WRITABLE_SETTINGS_COLUMNS,
   type HolidaySettings,
   type PrayerSettings,
   type Settings,
 } from '@alarm-calendar/core';
 
+import { optionalColumnsOf } from '@/lib/optional-columns';
 import { supabase } from '@/lib/supabase';
 import { fail, ok, type Result } from '@/lib/result';
+
+const settingsColumns = optionalColumnsOf('settings', SETTINGS_COLUMNS, SETTINGS_OPTIONAL_COLUMNS);
 
 /**
  * The prayer settings a client edits directly. prayers_enabled and prayers_enabled_since are
@@ -17,7 +21,7 @@ export type PrayerSettingsPatch = Partial<Omit<PrayerSettings, 'prayers_enabled'
 
 /** The columns a client may write. pass_cap is the product's rule, not a preference. */
 export type SettingsPatch = Partial<
-  Pick<Settings, 'timezone' | 'week_starts_on' | 'refire_seconds' | 'grace_minutes' | 'exam_mode_days_before'>
+  Pick<Settings, 'timezone' | 'week_starts_on' | 'refire_seconds' | 'grace_minutes' | 'exam_mode_days_before' | 'stats_start'>
 > &
   PrayerSettingsPatch &
   Partial<HolidaySettings>;
@@ -34,10 +38,7 @@ function writableColumns(patch: SettingsPatch): SettingsPatch {
 
 /** Null data means the row does not exist yet; sync_wallet recreates it. */
 export async function fetchSettings(): Promise<Result<Settings | null>> {
-  const { data, error } = await supabase
-    .from('settings')
-    .select(SETTINGS_COLUMNS)
-    .maybeSingle<Settings>();
+  const { data, error } = await settingsColumns.run((columns) => supabase.from('settings').select(columns).maybeSingle<Settings>());
   if (error) return fail(error.message);
   return ok(data);
 }
@@ -47,12 +48,9 @@ export async function fetchSettings(): Promise<Result<Settings | null>> {
  * pass_cap, which clients have no column privilege on, so it fails by design.
  */
 export async function updateSettings(userId: string, patch: SettingsPatch): Promise<Result<Settings>> {
-  const { data, error } = await supabase
-    .from('settings')
-    .update(writableColumns(patch))
-    .eq('user_id', userId)
-    .select(SETTINGS_COLUMNS)
-    .maybeSingle<Settings>();
+  const { data, error } = await settingsColumns.run((columns, strip) =>
+    supabase.from('settings').update(strip(writableColumns(patch))).eq('user_id', userId).select(columns).maybeSingle<Settings>()
+  );
   if (error) return fail(error.message);
   if (data === null) return fail('Your settings could not be found. Reload the app and try again.');
   return ok(data);
@@ -74,11 +72,9 @@ export async function setPrayersEnabled(enabled: boolean): Promise<Result<null>>
  * sync_wallet anchors the wallet.
  */
 export async function createSettings(userId: string, timezone: string): Promise<Result<Settings>> {
-  const { data, error } = await supabase
-    .from('settings')
-    .insert({ user_id: userId, timezone })
-    .select(SETTINGS_COLUMNS)
-    .single<Settings>();
-  if (error) return fail(error.message);
+  const { data, error } = await settingsColumns.run((columns) =>
+    supabase.from('settings').insert({ user_id: userId, timezone }).select(columns).single<Settings>()
+  );
+  if (error || data === null) return fail(error?.message ?? 'No data');
   return ok(data);
 }

@@ -1,5 +1,7 @@
 import type { AlarmAdapter, PermissionStatus } from '@alarm-calendar/core';
 
+import { NO_FOCUS_SUPPORT } from './no-focus';
+
 const NOTHING_TO_GRANT: PermissionStatus = {
   exactAlarm: true,
   fullScreenIntent: true,
@@ -35,4 +37,9 @@ export class NoopAlarmAdapter implements AlarmAdapter {
   openPermissionSettings(): Promise<void> {
     return Promise.resolve();
   }
+
+  readonly getFocusStatus = NO_FOCUS_SUPPORT.getFocusStatus;
+  readonly startFocus = NO_FOCUS_SUPPORT.startFocus;
+  readonly stopFocus = NO_FOCUS_SUPPORT.stopFocus;
+  readonly answerWaiting = NO_FOCUS_SUPPORT.answerWaiting;
 }

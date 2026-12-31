@@ -78,7 +78,7 @@ loader for the shared React app (`app/`). See `docs/spec.md` sections 6 and 9.
   Which ringing alarms an edit dismisses is decided by `eventInfo` (an event without an entry is deleted or inactive).
   A corrupt `schedule.json` is moved aside and costs only the schedule (rebuilt by the next push).
 - **The window exists from launch.** The main window is created hidden at start (an autostarted
-  launch passes `--hidden` and stays in the tray) because the React app is what syncs from Supabase.
+  launch opens the window) because the React app is what syncs from Supabase.
 - **Completions: main is the only flush owner.** Done writes a pending row into the cache; the
   `CompletionFlusher` upserts it (`on_conflict=event_id,occurrence_at`, `ignoreDuplicates`: the first completion wins, a duplicate counts as success) as soon as it can,
   retries every 60 s and whenever a session arrives, and removes a row only after the server accepted
@@ -97,9 +97,10 @@ loader for the shared React app (`app/`). See `docs/spec.md` sections 6 and 9.
   seen once is kept for 7 days even if a later sync has a narrower window.
 - **Recovery.** The hidden main window is not throttled; a renderer crash or failed load is reloaded
   with backoff (1 s, 5 s, 30 s, 5 min), then the window is rebuilt (`main-window-recovery.ts`).
-- **Autostart.** The Settings switch calls `setLoginItemSettings` (with `--hidden`). The packaged
+- **Autostart.** The Settings switch calls `setLoginItemSettings` (no `--hidden`, so the window opens). The packaged
   default (on) is applied once on first run; after that the OS entry is the user's. Unpackaged
-  runs only flip an in-memory flag unless `ALARM_AUTOSTART` is set.
+  runs only flip an in-memory flag unless `ALARM_AUTOSTART` is set. The entry 0.3.0 left in Windows, under another name and
+  with `--hidden`, is replaced once at launch (`autostart.ts`).
 
 ## Behaviour to know
 
@@ -137,15 +138,16 @@ opened in main, the file is checked by size (5 MB), extension and content (mp3, 
 to `<userData>/custom-sound/prayer-sound.<ext>` with a small metadata file. Renderers never name a path.
 The main window can ask for the file's info, choose, clear and read it (`desktop:*-custom-sound`
 channels, trusted sender only); an alarm window can read it only while it is ringing an occurrence
-(`alarm:custom-sound`) and plays it from a blob. A missing or undecodable file falls back to the bundled
-bell. Removing it in Settings deletes the copy.
+(`alarm:custom-sound`) and plays it from a blob. A missing or undecodable file falls back to the default
+bundled sound. Removing it in Settings deletes the copy.
 
 ## Sounds and icons
 
-`pnpm --filter @alarm-calendar/electron generate-assets` writes the three alarm sounds
-(`app/public/sounds/{bell,chime,pulse}.wav`, synthesised, no third-party audio), `assets/tray.png`
-and the multi-size `assets/icon.ico`. Output is committed. The Settings sound picker maps its three
-ids to those files in `app/src/features/alarm/alarm-sounds.ts`.
+`node scripts/generate-sounds.mjs` (repository root) writes the alarm sounds to `app/public/sounds/` (four gentle
+melodies and the three older loud tones, synthesised, no third-party audio). Their ids are in
+`packages/core/src/alarm-sound.ts`. `node scripts/generate-icons.mjs` draws the logo and
+every icon made from it: `assets/tray.png`, the multi-size `assets/icon.ico`, the favicon and the Android icons
+(`docs/brand/README.md`). Output is committed.
 
 ## Packaging
 

@@ -15,7 +15,7 @@ vi.mock('@/features/alarm-adapter/create-alarm-adapter', () => ({
   }),
 }));
 
-import { resetGroupIdColumnProbe } from '@/features/events/events-api';
+import { resetEventColumns } from '@/features/events/events-api';
 import { useEventsStore } from '@/features/events/events-store';
 import { BUILTIN_MODES, SICK_ID, activationRow } from '@/features/modes/mode-fixtures';
 import { useModesStore } from '@/features/modes/modes-store';
@@ -94,7 +94,7 @@ function arrange(events: EventRow[] = [MISSED, LATER]): void {
 beforeEach(() => {
   fake.reset();
   useModesStore.setState({ modes: [], rules: [], activations: [], status: 'idle', error: null });
-  resetGroupIdColumnProbe();
+  resetEventColumns();
   resetExams();
   resetCatchUps();
   bridge.pendingDone = [];

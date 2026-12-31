@@ -10,7 +10,7 @@ interface PageHeaderProps {
   title: string;
   /** A tab root on the phone layout (Habits): the tab bar is the way out, so no back arrow. */
   tabRoot?: boolean;
-  /** Where the back arrow goes on the desktop layout; the phone layout goes to the previous screen. */
+  /** Where the back arrow goes on the desktop layout, which has none without it: the sidebar is the way around. */
   backTo?: string;
   backLabel?: string;
   /** Actions on the right, e.g. a "New exam" button. */
@@ -20,16 +20,16 @@ interface PageHeaderProps {
 /**
  * The header every full-page screen shares: safe-area padding, the title, an optional back arrow and the page's
  * actions. On the phone layout the arrow behaves like the Android back button (the previous screen, else More);
- * on the desktop layout it goes to a fixed place, as it always did.
+ * on the desktop layout only a screen inside another one (About, in Settings) has it.
  */
-export function PageHeader({ title, tabRoot = false, backTo = '/', backLabel = 'Back to calendar', children }: PageHeaderProps) {
+export function PageHeader({ title, tabRoot = false, backTo, backLabel = 'Back', children }: PageHeaderProps) {
   const navigate = useNavigate();
   const phone = useIsPhoneLayout();
-  const showBack = !(phone && tabRoot);
+  const showBack = phone ? !tabRoot : backTo !== undefined;
 
   function goBack(): void {
     if (!phone) {
-      navigate(backTo);
+      navigate(backTo ?? '/');
       return;
     }
     const index = historyIndexOf(window.history.state);

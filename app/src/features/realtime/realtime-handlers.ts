@@ -2,12 +2,14 @@ import type {
   CompletionRow,
   EventRow,
   ExamRow,
+  GoalRow,
   HolidaySettings,
   ModeActivationRow,
   ModeRow,
   ModeRuleRow,
   PrayerSettings,
   Settings,
+  TaskRow,
 } from '@alarm-calendar/core';
 
 import { removeCompletion, upsertCompletion } from '@/features/completions/completions-store';
@@ -18,10 +20,12 @@ import {
   upsertExamCompletion,
   useExamsStore,
 } from '@/features/exams/exams-store';
+import { applyRemoteGoal } from '@/features/goals/goals-store';
 import { removeHabitCompletion, upsertHabitCompletion } from '@/features/habits/habits-store';
 import { removeRealtimeRow, upsertRealtimeRow } from '@/features/modes/modes-store';
 import type { HabitCompletionRow } from '@/features/habits/habits-api';
 import { loadCheatDays } from '@/features/passes/passes-store';
+import { applyRemoteTask } from '@/features/tasks/tasks-store';
 import { useSettingsStore } from '@/features/settings/settings-store';
 
 /** The part of a Supabase postgres_changes payload the handlers read. */
@@ -134,6 +138,30 @@ export function handleModeActivationChange(payload: ChangePayload): void {
   );
 }
 
+/** tasks: a soft-deleted task leaves the list. Its alarm arrives as a change of `events`. */
+export function handleTaskChange(payload: ChangePayload): void {
+  const id = payload.eventType === 'DELETE' ? payload.old.id : payload.new.id;
+  if (typeof id !== 'string') return;
+  if (payload.eventType === 'DELETE') {
+    applyRemoteTask(id, null);
+    return;
+  }
+  if (!hasString(payload.new, 'title') || !hasString(payload.new, 'list') || !hasString(payload.new, 'updated_at')) return;
+  applyRemoteTask(id, payload.new as unknown as TaskRow);
+}
+
+/** goals: like the tasks. */
+export function handleGoalChange(payload: ChangePayload): void {
+  const id = payload.eventType === 'DELETE' ? payload.old.id : payload.new.id;
+  if (typeof id !== 'string') return;
+  if (payload.eventType === 'DELETE') {
+    applyRemoteGoal(id, null);
+    return;
+  }
+  if (!hasString(payload.new, 'title') || !hasString(payload.new, 'deadline') || !hasString(payload.new, 'updated_at')) return;
+  applyRemoteGoal(id, payload.new as unknown as GoalRow);
+}
+
 const PRAYER_NUMBER_KEYS = [
   'latitude',
   'longitude',
@@ -194,6 +222,7 @@ export function handleSettingsChange(payload: ChangePayload): void {
     ...(row.exam_mode_days_before === undefined || row.exam_mode_days_before === null
       ? {}
       : { exam_mode_days_before: Number(row.exam_mode_days_before) }),
+    ...(row.stats_start === null || typeof row.stats_start === 'string' ? { stats_start: row.stats_start } : {}),
     ...prayerFieldsOf(row),
     ...holidayFieldsOf(row),
   };

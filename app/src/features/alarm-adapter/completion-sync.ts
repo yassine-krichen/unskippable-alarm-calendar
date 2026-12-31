@@ -1,7 +1,9 @@
 import type { CompletionRow } from '@alarm-calendar/core';
 
 import { useAuthStore } from '@/features/auth/auth-store';
+import { completionColumns } from '@/features/completions/completions-api';
 import { loadRecentCompletions } from '@/features/completions/completions-store';
+import { recordMiss } from '@/features/misses/misses-store';
 import { subscribeAppResume } from '@/lib/app-resume';
 import { supabase } from '@/lib/supabase';
 
@@ -14,10 +16,12 @@ const FLUSH_INTERVAL_MS = 60_000;
 
 export async function uploadToSupabase(row: CompletionRow): Promise<UploadOutcome> {
   try {
-    const { error, status } = await supabase
-      .from('completions')
-      // First completion wins, like the desktop flusher: ON CONFLICT DO NOTHING, a duplicate counts as success.
-      .upsert(row, { onConflict: 'event_id,occurrence_at', ignoreDuplicates: true });
+    const { error, status } = await completionColumns.run((_, strip) =>
+      supabase
+        .from('completions')
+        // First completion wins, like the desktop flusher: ON CONFLICT DO NOTHING, a duplicate counts as success.
+        .upsert(strip(row), { onConflict: 'event_id,occurrence_at', ignoreDuplicates: true })
+    );
     if (error === null) return { kind: 'ok' };
     return classifyUploadFailure(status, error.message, error.code);
   } catch (error) {
@@ -39,6 +43,7 @@ export function startCompletionSync(deps: Partial<CompletionSyncDeps> = {}): () 
   const full: CompletionSyncDeps = {
     adapter: getAlarmAdapter(),
     upload: uploadToSupabase,
+    saveMiss: recordMiss,
     userId: signedInUserId,
     onUploaded: () => void loadRecentCompletions(),
     onRejected: reportCompletionProblem,

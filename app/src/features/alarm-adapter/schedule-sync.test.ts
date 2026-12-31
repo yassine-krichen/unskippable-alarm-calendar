@@ -16,8 +16,9 @@ import { useCompletionsStore } from '@/features/completions/completions-store';
 import { useEventsStore } from '@/features/events/events-store';
 import { usePassesStore } from '@/features/passes/passes-store';
 import { useSettingsStore } from '@/features/settings/settings-store';
-import { resetSoundIdForTests, setSoundId } from '@/features/settings/sound-preference';
+import { resetSoundIdForTests, setNormalSoundId, setSoundId } from '@/features/settings/sound-preference';
 
+import { NO_FOCUS_SUPPORT } from './no-focus';
 import { startScheduleSync } from './schedule-sync';
 
 const SETTINGS: Settings = {
@@ -63,6 +64,7 @@ function fakeAdapter() {
     peekCompletions: () => Promise.resolve([]),
     ackCompletions: () => Promise.resolve(),
     getPendingDoneOccurrences: () => Promise.resolve([]),
+    ...NO_FOCUS_SUPPORT,
     getPermissionStatus: () => Promise.reject(new Error('unused')),
     openPermissionSettings: () => Promise.resolve(),
   };
@@ -96,8 +98,8 @@ describe('startScheduleSync', () => {
     expect(pushes[0]).toMatchObject({
       version: 2,
       generatedAt: NOW.toISOString(),
-      settings: { ...SETTINGS, sound: 'bell' },
-      eventInfo: { a: { title: 'a', soundId: 'bell' } },
+      settings: { ...SETTINGS, sound: 'dawn', levelSounds: { normal: 'harbor' } },
+      eventInfo: { a: { title: 'a', level: 'normal', soundId: 'harbor' } },
     });
     expect(pushes[0]?.refillSource.events.map((e) => e.id)).toEqual(['a']);
     expect(pushes[0]?.refillSource.cheatDays).toEqual(['2026-03-04']);
@@ -119,7 +121,7 @@ describe('startScheduleSync', () => {
       silenced: false,
       completed: false,
     });
-    expect(payload.eventInfo.a).toMatchObject({ title: 'Stretch', soundId: 'bell' });
+    expect(payload.eventInfo.a).toMatchObject({ title: 'Stretch', soundId: 'harbor' });
     expect(payload.horizonEnd).toBe('2026-05-01T09:00:00.000Z');
   });
 
@@ -177,7 +179,11 @@ describe('startScheduleSync', () => {
     setSoundId('chime');
     vi.advanceTimersByTime(300);
     expect(pushes.at(-1)?.settings.sound).toBe('chime');
-    expect(pushes.at(-1)?.eventInfo.a?.soundId).toBe('chime');
+    // The alarm is a normal one, which has a sound of its own.
+    expect(pushes.at(-1)?.eventInfo.a?.soundId).toBe('harbor');
+    setNormalSoundId('lantern');
+    vi.advanceTimersByTime(300);
+    expect(pushes.at(-1)?.eventInfo.a?.soundId).toBe('lantern');
   });
 
   it('folds synced completions into the list so a done occurrence is not rung again', () => {
@@ -270,6 +276,7 @@ describe('startScheduleSync', () => {
       peekCompletions: () => Promise.resolve([]),
       ackCompletions: () => Promise.resolve(),
       getPendingDoneOccurrences: () => Promise.resolve([]),
+      ...NO_FOCUS_SUPPORT,
       getPermissionStatus: () => Promise.reject(new Error('unused')),
       openPermissionSettings: () => Promise.resolve(),
     };
@@ -329,6 +336,7 @@ describe('startScheduleSync', () => {
       peekCompletions: () => Promise.resolve([]),
       ackCompletions: () => Promise.resolve(),
       getPendingDoneOccurrences: () => Promise.resolve([]),
+      ...NO_FOCUS_SUPPORT,
       getPermissionStatus: () => Promise.reject(new Error('unused')),
       openPermissionSettings: () => Promise.resolve(),
     };

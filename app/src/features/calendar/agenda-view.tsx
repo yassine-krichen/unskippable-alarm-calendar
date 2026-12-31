@@ -1,13 +1,18 @@
-import type { CalendarHoliday, EventRow, ModeRow, StretchDay } from '@alarm-calendar/core';
-import { BellOffIcon, CalendarPlusIcon, EyeOffIcon, MoonStarIcon, PauseIcon } from 'lucide-react';
-import { useMemo } from 'react';
+import type { CalendarHoliday, EventRow, ModeRow, StretchDay, TaskRow } from '@alarm-calendar/core';
+import { BellOffIcon, CalendarPlusIcon, EyeOffIcon, PauseIcon } from 'lucide-react';
+import { useMemo, type ReactNode } from 'react';
 
+import { EmptyState } from '@/components/art/illustration';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { CategoryIcon } from '@/features/events/category-icon';
+import { AlarmGlyph } from '@/features/events/alarm-glyph';
 import { describeRepeat } from '@/features/events/repeat-presets';
+import { DayWeather } from '@/features/weather/day-weather';
+import type { DayForecast } from '@/features/weather/forecast';
 import { NOTE_CLASS } from '@/features/holidays/holiday-events';
 import { HolidayIcon } from '@/features/holidays/holiday-icon';
+import { TaskRowItem } from '@/features/tasks/task-row';
+import { useNow } from '@/hooks/use-now';
 import { addDays, formatDay, formatTimeInZone } from '@/lib/zoned-time';
 
 import { groupByDay, type Occurrence } from './calendar-events';
@@ -29,9 +34,15 @@ interface AgendaViewProps {
   /** Holidays by day (display only), and the days inside a stretch such as Ramadan. */
   holidayDays: ReadonlyMap<string, readonly CalendarHoliday[]>;
   stretchDays: ReadonlyMap<string, StretchDay>;
+  /** Open to-dos on a day without a time. */
+  tasksByDay: ReadonlyMap<string, readonly TaskRow[]>;
   /** An alarm was tapped; `key` is the occurrence's key. */
   onEdit: (eventId: string, key: string) => void;
   onCreate: () => void;
+  /** The forecast; the days it covers get a weather line in their header. */
+  forecast?: readonly DayForecast[];
+  /** After the last day, e.g. a button for more of them. */
+  footer?: ReactNode;
 }
 
 /** A plain list of what rings next, with today first and cheat days called out. */
@@ -47,9 +58,14 @@ export function AgendaView({
   modeDays,
   holidayDays,
   stretchDays,
+  tasksByDay,
   onEdit,
   onCreate,
+  forecast = [],
+  footer,
 }: AgendaViewProps) {
+  const weatherByDay = new Map(forecast.map((item) => [item.day, item]));
+  const now = useNow();
   const eventsById = useMemo(() => new Map(events.map((event) => [event.id, event])), [events]);
   const groups = useMemo(() => groupByDay(occurrences), [occurrences]);
   const groupsByDay = useMemo(() => new Map(groups.map((group) => [group.day, group])), [groups]);
@@ -58,32 +74,37 @@ export function AgendaView({
   for (let offset = 0; offset < days; offset++) {
     const day = addDays(start, offset);
     // Quiet days stay out of the list, except today, cheat days, mode days and holidays, which carry information.
-    if (groupsByDay.has(day) || day === today || cheatDays.has(day) || modeDays.has(day) || holidayDays.has(day)) {
+    if (groupsByDay.has(day) || day === today || cheatDays.has(day) || modeDays.has(day) || holidayDays.has(day) || tasksByDay.has(day)) {
       listedDays.push(day);
     }
   }
 
   if (
     occurrences.length === 0 &&
-    !listedDays.some((day) => cheatDays.has(day) || modeDays.has(day) || holidayDays.has(day))
+    !listedDays.some((day) => cheatDays.has(day) || modeDays.has(day) || holidayDays.has(day) || tasksByDay.has(day))
   ) {
     return (
-      <div className="flex flex-col items-start gap-3 px-4 py-10 sm:px-6">
-        <h2 className="text-base font-medium">Nothing rings in this period</h2>
-        <p className="max-w-prose text-sm text-muted-foreground">
-          Add an alarm and it shows up here, full screen when it fires.
-        </p>
+      <div className="flex flex-col items-center px-4 pb-24">
+        <EmptyState
+          art="calendar"
+          title="Nothing rings in this period"
+          action={
+            <Button onClick={onCreate}>
+              <CalendarPlusIcon data-icon="inline-start" />
+              New alarm
+            </Button>
+          }
+        >
+          Add an alarm and it shows up here, and rings until you answer it.
+        </EmptyState>
         <HiddenNote count={hiddenCount} />
-        <Button onClick={onCreate}>
-          <CalendarPlusIcon data-icon="inline-start" />
-          New alarm
-        </Button>
+        {footer}
       </div>
     );
   }
 
   return (
-    <ol className="mx-auto flex w-full max-w-3xl flex-col gap-6 px-4 py-4 pb-24 sm:px-6">
+    <ol className="mx-auto flex w-full max-w-3xl flex-col gap-5 px-4 py-4 pb-24 sm:px-6">
       {listedDays.map((day) => {
         const group = groupsByDay.get(day);
         const cheat = cheatDays.has(day);
@@ -104,6 +125,7 @@ export function AgendaView({
                   {stretch.name}, day {stretch.dayNumber} of {stretch.totalDays}
                 </span>
               ) : null}
+              {weatherByDay.has(day) ? <DayWeather day={weatherByDay.get(day)!} /> : null}
             </div>
             {dayHolidays.length > 0 ? (
               <ul className="flex flex-wrap gap-1.5 px-2" aria-label="Holidays">
@@ -121,6 +143,13 @@ export function AgendaView({
                 ))}
               </ul>
             ) : null}
+            {tasksByDay.has(day) ? (
+              <ul className="flex flex-col" aria-label="To do">
+                {tasksByDay.get(day)?.map((task) => (
+                  <TaskRowItem key={task.id} task={task} now={now} tz={tz} />
+                ))}
+              </ul>
+            ) : null}
             {group ? (
               <ul className="flex flex-col">
                 {group.occurrences.map((occurrence) => {
@@ -135,17 +164,12 @@ export function AgendaView({
                         <span className="w-12 shrink-0 text-sm tabular-nums">
                           {formatTimeInZone(occurrence.start, tz)}
                         </span>
-                        {occurrence.kind === 'prayer' ? (
-                          <MoonStarIcon aria-label="Prayer" className="size-3.5 shrink-0" />
-                        ) : occurrence.category !== null ? (
-                          <CategoryIcon category={occurrence.category} className="size-3.5" />
-                        ) : (
-                          <span
-                            aria-hidden="true"
-                            className="size-2.5 shrink-0 rounded-full bg-primary"
-                            style={occurrence.color ? { backgroundColor: occurrence.color } : undefined}
-                          />
-                        )}
+                        <span
+                          className="flex size-7 shrink-0 items-center justify-center rounded-full bg-muted"
+                          style={occurrence.color ? { boxShadow: `inset 0 0 0 1.5px ${occurrence.color}` } : undefined}
+                        >
+                          <AlarmGlyph event={event} title={occurrence.title} className="size-3.5" />
+                        </span>
                         <span
                           className={`min-w-0 flex-1 truncate ${occurrence.silenced || occurrence.paused ? 'text-muted-foreground' : ''} ${occurrence.paused ? 'line-through' : ''}`}
                         >
@@ -186,8 +210,8 @@ export function AgendaView({
                   );
                 })}
               </ul>
-            ) : (
-              <p className="px-2 py-2 text-sm text-muted-foreground">Nothing scheduled.</p>
+            ) : tasksByDay.has(day) ? null : (
+              <p className="px-2 py-2 text-sm text-muted-foreground">{day === today ? 'Nothing more today.' : 'Nothing scheduled.'}</p>
             )}
           </li>
         );
@@ -197,6 +221,7 @@ export function AgendaView({
           <HiddenNote count={hiddenCount} />
         </li>
       ) : null}
+      {footer === undefined ? null : <li>{footer}</li>}
     </ol>
   );
 }

@@ -3,8 +3,10 @@ import {
   DEFAULT_MAX_SNOOZES,
   DEFAULT_SNOOZE_MINUTES,
   EVENT_COLORS,
+  MIN_VERSION_MAX,
   REPEAT_PRESETS,
   addDays,
+  alarmLevelOf,
   eventFormToWriteInput,
   isRealDate,
   repeatFormFromRule,
@@ -13,6 +15,7 @@ import {
   zonedParts,
   instantFromZoned,
   firstAlarmDate,
+  type AlarmLevel,
   type CustomRepeatUnit,
   type EventFormValues,
   type EventRow,
@@ -89,6 +92,23 @@ export const eventSpecShape = {
     .boolean()
     .optional()
     .describe('Whether a cheat-day pass or a mode may silence it. Default true. Use false for medication or anything that must always ring.'),
+  level: z
+    .enum(['hard', 'normal', 'soft'])
+    .optional()
+    .describe(
+      'How it insists. "hard": full screen, rings through focus mode. "normal": full screen, gentler, held during focus. "soft": a quiet notification that never counts against the score. Omit to keep what the alarm has; a new alarm gets the default for its title (waking up is hard, naps are soft, the rest normal).'
+    ),
+  skippable: z
+    .boolean()
+    .optional()
+    .describe('"Fine to skip": adds a one-tap Skip that needs no reason and does not hurt the score. Omit to keep what the alarm has; default false.'),
+  minVersion: z
+    .string()
+    .trim()
+    .max(MIN_VERSION_MAX)
+    .nullable()
+    .optional()
+    .describe('The smallest version that still counts on a bad day, like "10 minutes". The alarm offers it as a button and it counts as half. Omit to keep what the alarm has; null removes it.'),
   color: colorField.nullable().optional(),
   showInCalendar: z.boolean().optional().describe('False keeps it off the calendar; it still rings and counts in habits. Default true.'),
 };
@@ -218,6 +238,13 @@ export function resolveEventSpec(spec: EventSpec, context: ResolveContext): Reso
     passable: spec.passable ?? true,
     color: colorFromName(spec.color),
     showInCalendar: spec.showInCalendar ?? true,
+    // Unlike the fields above, leaving these out keeps the alarm's own: plans written before they existed must not
+    // undo a level chosen in the app.
+    alarmLevel: spec.level ?? existing?.alarm_level ?? null,
+    skippable: spec.skippable ?? existing?.skippable ?? false,
+    minVersion: spec.minVersion === undefined ? (existing?.min_version ?? '') : (spec.minVersion ?? ''),
+    // Linked with `goals link`, never by a spec.
+    goalId: existing?.goal_id ?? null,
   };
 
   if (!repeating && spec.ends !== undefined && spec.ends !== null) {
@@ -249,10 +276,13 @@ export interface FriendlyEvent {
   passable: boolean;
   color: string | null;
   showInCalendar: boolean;
+  level: AlarmLevel;
+  skippable: boolean;
+  minVersion: string | null;
 }
 
 /** The friendly view of a row, field for field the spec language; used to show what an update changes. */
-export function describeEventRow(row: Pick<EventRow, 'title' | 'notes' | 'start_at' | 'duration_min' | 'repeat_unit' | 'repeat_interval' | 'repeat_weekdays' | 'ends_at' | 'max_snoozes' | 'snooze_minutes' | 'passable' | 'color' | 'show_in_calendar'>, tz: string): FriendlyEvent {
+export function describeEventRow(row: Pick<EventRow, 'title' | 'notes' | 'start_at' | 'duration_min' | 'repeat_unit' | 'repeat_interval' | 'repeat_weekdays' | 'ends_at' | 'max_snoozes' | 'snooze_minutes' | 'passable' | 'color' | 'show_in_calendar' | 'alarm_level' | 'skippable' | 'min_version' | 'kind' | 'exam_role'>, tz: string): FriendlyEvent {
   const start = zonedParts(new Date(row.start_at), tz);
   const form = repeatFormFromRule({ unit: row.repeat_unit, interval: row.repeat_interval });
   const repeat: FriendlyEvent['repeat'] =
@@ -271,6 +301,9 @@ export function describeEventRow(row: Pick<EventRow, 'title' | 'notes' | 'start_
     passable: row.passable,
     color: colorName(row.color),
     showInCalendar: row.show_in_calendar ?? true,
+    level: alarmLevelOf(row),
+    skippable: row.skippable ?? false,
+    minVersion: row.min_version ?? null,
   };
 }
 
@@ -285,14 +318,17 @@ const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.str
 /** Field-level differences in friendly terms, in a stable order. */
 export function diffFriendly(from: FriendlyEvent, to: FriendlyEvent): FieldChange[] {
   const order: Array<keyof FriendlyEvent> = [
-    'title', 'notes', 'start', 'time', 'duration', 'repeat', 'days', 'ends', 'maxSnoozes', 'snoozeMinutes', 'passable', 'color', 'showInCalendar',
+    'title', 'notes', 'start', 'time', 'duration', 'repeat', 'days', 'ends', 'maxSnoozes', 'snoozeMinutes', 'passable', 'color', 'showInCalendar', 'level', 'skippable', 'minVersion',
   ];
   return order.filter((field) => !same(from[field], to[field])).map((field) => ({ field, from: from[field], to: to[field] }));
 }
 
 const COLUMN_FIELDS = [
-  'title', 'notes', 'duration_min', 'repeat_unit', 'repeat_interval', 'ends_at', 'max_snoozes', 'snooze_minutes', 'passable', 'color', 'show_in_calendar',
+  'title', 'notes', 'duration_min', 'repeat_unit', 'repeat_interval', 'ends_at', 'max_snoozes', 'snooze_minutes', 'passable', 'color', 'show_in_calendar', 'alarm_level', 'skippable', 'min_version',
 ] as const;
+
+/** What an optional column holds on a row from before its migration. */
+const COLUMN_DEFAULTS: Partial<Record<(typeof COLUMN_FIELDS)[number], unknown>> = { show_in_calendar: true, alarm_level: null, skippable: false };
 
 /** The columns of `desired` that differ from `existing`, normalised so equal instants and equal weekday sets match. */
 export function changedColumns(existing: EventRow, desired: EventWriteInput, tz: string): Partial<EventWriteInput> {
@@ -301,7 +337,7 @@ export function changedColumns(existing: EventRow, desired: EventWriteInput, tz:
     (a === null ? null : Date.parse(a)) !== (b === null || b === undefined ? null : Date.parse(b));
   if (instantDiffers(existing.start_at, desired.start_at)) patch['start_at'] = desired.start_at;
   for (const column of COLUMN_FIELDS) {
-    const before = column === 'show_in_calendar' ? (existing.show_in_calendar ?? true) : existing[column];
+    const before = existing[column] ?? COLUMN_DEFAULTS[column] ?? null;
     const after = desired[column];
     if (column === 'ends_at') {
       if (instantDiffers(existing.ends_at, desired.ends_at)) patch[column] = after;

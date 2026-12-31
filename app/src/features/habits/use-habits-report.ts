@@ -1,12 +1,15 @@
 import {
   computeHabitsReport,
+  habitRecords,
   isHabit,
+  statsStartOf,
   type HabitEvent,
   type HabitsReport,
 } from '@alarm-calendar/core';
 import { useMemo } from 'react';
 
 import { useEventsStore } from '@/features/events/events-store';
+import { useMissesStore } from '@/features/misses/misses-store';
 import { useModeConfig } from '@/features/modes/use-modes';
 import { usePassesStore } from '@/features/passes/passes-store';
 import { useSettingsStore } from '@/features/settings/settings-store';
@@ -38,6 +41,7 @@ export function useHabitsReport(): HabitsView | null {
   const events = useEventsStore((state) => state.events);
   const cheatDays = usePassesStore((state) => state.cheatDays);
   const completions = useHabitCompletionsStore((state) => state.completions);
+  const misses = useMissesStore((state) => state.misses);
   const coverage = useHabitCompletionsStore((state) => state.coverage);
   const loading = useHabitCompletionsStore((state) => state.reloading);
   const modes = useModeConfig();
@@ -48,14 +52,15 @@ export function useHabitsReport(): HabitsView | null {
     const { covered, pending } = partitionByCoverage(events.filter(isHabit), coverage);
     const report = computeHabitsReport(
       covered,
-      completions,
+      // A Done later marked "didn't do it" scores as a miss; a free skip is left out.
+      habitRecords(completions, misses),
       cheatDays,
       // The whole row: prayers are scored from the prayer times in it.
-      settings,
+      { ...settings, stats_start: statsStartOf(settings) },
       now,
       // Occurrences a mode paused are left out of the score (Sick, Vacation ...).
       modes
     );
     return { report, pending, loading };
-  }, [settings, events, completions, coverage, cheatDays, loading, now, modes]);
+  }, [settings, events, completions, misses, coverage, cheatDays, loading, now, modes]);
 }

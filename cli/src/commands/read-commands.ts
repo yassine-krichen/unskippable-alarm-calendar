@@ -4,11 +4,13 @@ import {
   applyModesToInstants,
   buildModeTimeline,
   computeHabitsReport,
+  habitRecords,
   effectiveModeAt,
   eventKindOf,
   eventOccurrencesBetween,
   isEventPassable,
   isHabit,
+  statsStartOf,
   startOfZonedDay,
   zonedDate,
   WRITABLE_SETTINGS_COLUMNS,
@@ -168,8 +170,15 @@ export const stats = defineCommand({
     const [events, config, cheatDays] = await Promise.all([store.listEvents(), loadModeConfig(store), store.listCheatDays()]);
     // The longest scoring window is 180 days; one more day covers an occurrence at its edge.
     const since = new Date(now.getTime() - 181 * 86_400_000).toISOString();
-    const completions = await store.listCompletions(since);
-    const report = computeHabitsReport(events.filter(isHabit), completions.rows, cheatDays, settings, now, config);
+    const [completions, misses] = await Promise.all([store.listCompletions(since), store.listMisses(since)]);
+    const report = computeHabitsReport(
+      events.filter(isHabit),
+      habitRecords(completions.rows, misses),
+      cheatDays,
+      { ...settings, stats_start: statsStartOf(settings) },
+      now,
+      config
+    );
     const keyOf = new Map(events.map((event) => [event.id, event.agent_key ?? null]));
     const habits = report.habits.map((habit) => ({
       event_id: habit.eventId,

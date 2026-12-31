@@ -83,7 +83,8 @@ export function buildCsp(supabaseOrigin: string | null, location: AppLocation): 
     "img-src 'self' data: blob:",
     "font-src 'self' data:",
     "media-src 'self' blob:",
-    `connect-src ${connect.join(' ')}`,
+    // Open-Meteo: the weather card (app/src/features/weather).
+    `connect-src ${[...connect, 'https://api.open-meteo.com'].join(' ')}`,
     "base-uri 'none'",
     "form-action 'none'",
     "object-src 'none'",

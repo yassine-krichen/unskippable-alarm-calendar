@@ -18,21 +18,31 @@ import { useEventsStore } from '@/features/events/events-store';
 import { resetCatchUps } from '@/features/exams/catch-up-sync';
 import { resetExams } from '@/features/exams/exams-store';
 import { ExamsPage } from '@/features/exams/exams-page';
+import { GoalsPage } from '@/features/goals/goals-page';
+import { resetGoals } from '@/features/goals/goals-store';
 import { StatsPage } from '@/features/habits/stats-page';
+import { LockGate } from '@/features/lock/lock-gate';
+import { unlock } from '@/features/lock/lock-store';
+import { resetMisses } from '@/features/misses/misses-store';
 import { resetModes } from '@/features/modes/modes-store';
 import { ModesPage } from '@/features/modes/modes-page';
 import { PermissionDialog, usePermissionChecks } from '@/features/permissions/permission-dialog';
 import { resetHabitCompletions } from '@/features/habits/habits-store';
 import { usePassesStore } from '@/features/passes/passes-store';
+import { PlanPage } from '@/features/plan/plan-page';
+import { ReviewPage } from '@/features/review/review-page';
+import { WeekPage } from '@/features/review/week-page';
 import { SettingsPage } from '@/features/settings/settings-page';
 import { useSettingsStore } from '@/features/settings/settings-store';
+import { resetTasks } from '@/features/tasks/tasks-store';
+import { TasksPage } from '@/features/tasks/tasks-page';
 import { TodayPage } from '@/features/today/today-page';
 import { AboutPage } from '@/features/updates/about-page';
 import { useUpdateAutoCheck } from '@/features/updates/use-update-check';
 import { useIsPhoneLayout } from '@/hooks/use-media-query';
 
 import { useAppData, type BootStatus } from './app-data';
-import { useCompletionSync, useDesktopSession, useLiveSync } from './use-live-sync';
+import { useCompletionSync, useDesktopSession, useLiveSync, useTablesLiveSync } from './use-live-sync';
 
 /** Drops the previous user's data so a different account never briefly sees it. */
 function resetAppData(): void {
@@ -40,9 +50,12 @@ function resetAppData(): void {
   useEventsStore.setState({ events: [], status: 'idle', error: null });
   usePassesStore.setState({ wallet: null, walletBeforeSync: null, cheatDays: [] });
   resetHabitCompletions();
+  resetMisses();
   resetExams();
   resetModes();
   resetCatchUps();
+  resetTasks();
+  resetGoals();
 }
 
 export function App() {
@@ -53,7 +66,10 @@ export function App() {
   useSystemBarsStyle();
   useAndroidBackButton();
   useEffect(() => {
-    if (status === 'signed-out') resetAppData();
+    if (status !== 'signed-out') return;
+    resetAppData();
+    // Nothing to hide here, and the emailed code that comes next says more than a PIN.
+    unlock();
   }, [status]);
 
   return (
@@ -86,6 +102,7 @@ function AppToaster() {
 function SignedInApp() {
   const { status, error, retry } = useAppData();
   useLiveSync(status === 'ready');
+  useTablesLiveSync();
   useCompletionSync();
   usePermissionChecks();
   useUpdateAutoCheck();
@@ -98,6 +115,7 @@ function SignedInApp() {
     <>
       <SignedInScreens status={status} error={error} retry={retry} />
       <PermissionDialog />
+      <LockGate />
     </>
   );
 }
@@ -130,6 +148,11 @@ function SignedInScreens({ status, error, retry }: { status: BootStatus; error: 
           <Route path="/today" element={<TodayPage />} />
           <Route path="/calendar" element={<PhoneOnly><CalendarPage /></PhoneOnly>} />
           <Route path="/more" element={<PhoneOnly><MorePage /></PhoneOnly>} />
+          <Route path="/tasks" element={<TasksPage />} />
+          <Route path="/plan" element={<PlanPage />} />
+          <Route path="/review" element={<ReviewPage />} />
+          <Route path="/week" element={<WeekPage />} />
+          <Route path="/goals" element={<GoalsPage />} />
           <Route path="/exams" element={<ExamsPage />} />
           <Route path="/modes" element={<ModesPage />} />
           <Route path="/stats" element={<StatsPage />} />

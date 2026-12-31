@@ -51,6 +51,10 @@ function deps(
       return upload(completion);
     },
     userId: () => userId,
+    saveMiss: (miss) => {
+      engine.calls.push(`miss:${miss.id}`);
+      return Promise.resolve();
+    },
   };
 }
 

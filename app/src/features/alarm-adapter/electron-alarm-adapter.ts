@@ -1,10 +1,12 @@
 import type {
   AlarmAdapter,
-  CompletionRow,
+  EngineRecord,
   DesktopApi,
+  FocusStatus,
   PermissionStatus,
   ScheduleDropped,
   SchedulePayload,
+  WaitingAnswer,
 } from '@alarm-calendar/core';
 
 // A desktop has no runtime permissions to grant: nothing for the permissions panel to show.
@@ -15,13 +17,25 @@ const ALL_GRANTED: PermissionStatus = {
   batteryOptimizationExempt: true,
 };
 
+/** The part of the preload bridge the adapter needs. */
+export type AlarmBridge = Pick<
+  DesktopApi,
+  | 'setSchedule'
+  | 'drainCompletions'
+  | 'getPendingDoneOccurrences'
+  | 'getFocusStatus'
+  | 'startFocus'
+  | 'stopFocus'
+  | 'answerWaiting'
+>;
+
 /**
  * AlarmAdapter over the Electron preload bridge (`window.desktopApi`). The bridge validates
  * and persists everything in the main process, which owns the scheduler.
  */
 export class ElectronAlarmAdapter implements AlarmAdapter {
   constructor(
-    private readonly bridge: Pick<DesktopApi, 'setSchedule' | 'drainCompletions' | 'getPendingDoneOccurrences'>,
+    private readonly bridge: AlarmBridge,
     /** Called when main refused rows of a schedule it otherwise accepted. */
     private readonly onRowsDropped: (dropped: ScheduleDropped) => void = () => undefined
   ) {}
@@ -38,7 +52,7 @@ export class ElectronAlarmAdapter implements AlarmAdapter {
    * electron/src/completion-flusher.ts), so handing them out here as well would write twice.
    * Kept because the interface is shared with Android, where the app does the upsert.
    */
-  peekCompletions(): Promise<CompletionRow[]> {
+  peekCompletions(): Promise<EngineRecord[]> {
     return this.bridge.drainCompletions();
   }
 
@@ -57,5 +71,21 @@ export class ElectronAlarmAdapter implements AlarmAdapter {
 
   openPermissionSettings(): Promise<void> {
     return Promise.resolve();
+  }
+
+  getFocusStatus(): Promise<FocusStatus> {
+    return this.bridge.getFocusStatus();
+  }
+
+  startFocus(minutes: number | null): Promise<void> {
+    return this.bridge.startFocus(minutes);
+  }
+
+  stopFocus(): Promise<void> {
+    return this.bridge.stopFocus();
+  }
+
+  answerWaiting(occurrenceId: string, answer: WaitingAnswer): Promise<boolean> {
+    return this.bridge.answerWaiting(occurrenceId, answer);
   }
 }

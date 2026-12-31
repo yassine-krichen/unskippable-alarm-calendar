@@ -1,3 +1,4 @@
+import type { FocusStatus, WaitingAnswer } from './focus';
 import type { HolidaySettings } from './holidays';
 
 export type RepeatUnit = 'none' | 'hour' | 'day' | 'week' | 'month' | 'year';
@@ -10,6 +11,9 @@ export type CompletionStatus = 'done' | 'skipped_cheat';
  * columns (roadmap v2, phase 3b). Everything else is a 'normal' alarm.
  */
 export type EventKind = 'normal' | 'prayer' | 'pre_prayer';
+
+/** How much an alarm insists; see alarm-levels.ts. */
+export type AlarmLevel = 'hard' | 'normal' | 'soft';
 
 export type PrayerName = 'fajr' | 'dhuhr' | 'asr' | 'maghrib' | 'isha';
 
@@ -65,11 +69,23 @@ export interface EventRow {
    * `PrayerSettings.show_prayers_in_calendar`.
    */
   show_in_calendar?: boolean;
+  /** The to-do or shopping item this alarm belongs to (tasks.ts); the database keeps the two in step. */
+  task_id?: string | null;
   /**
    * A stable name an agent (the `alarm-cal` CLI) gave this alarm, like `workout/push-day`, so it can find and update
    * it again. Null or absent for an alarm made in the app. The app never sets or shows it, and an edit keeps it.
    */
   agent_key?: string | null;
+  /** Chosen level. Null or absent means the default for what the alarm is (alarmLevelOf). */
+  alarm_level?: AlarmLevel | null;
+  /** "Fine to skip": one tap, no reason, no effect on the score. Absent means false. */
+  skippable?: boolean;
+  /** The smallest version that still counts, like "10 minutes"; doing it is a partial completion. */
+  min_version?: string | null;
+  /** The goal this alarm works towards (goals.ts). */
+  goal_id?: string | null;
+  /** 'yyyy-MM-dd': no suggestion about this habit before that day (suggestions.ts). */
+  suggestion_snoozed_until?: string | null;
 }
 
 /** The two kinds of alarm an exam owns (roadmap v2, phase 4). Both are one-off 'normal' events. */
@@ -104,7 +120,35 @@ export interface CompletionRow {
   status: CompletionStatus;
   snoozes_used: number;
   done_at: string;
+  /** How much of it was done: 25, 50, 75 or 100. Absent means 100 (every row from before partial completion). */
+  percent?: number;
+  /** Why it was not all of it. */
+  partial_reason?: string | null;
 }
+
+/** An occurrence the person said they did not do, and why (table misses). */
+export interface MissRow {
+  id: string;
+  user_id: string;
+  event_id: string;
+  /** Scheduled time of the occurrence; with event_id it identifies the occurrence. */
+  occurrence_at: string;
+  /** A MISS_REASONS id (misses.ts). */
+  reason: string;
+  /** Free text, for "other" mostly. */
+  note: string | null;
+  created_at: string;
+}
+
+/** A "didn't do it" as an alarm engine queues it until it is saved: a completion row's shape plus the reason. */
+export interface MissRecord extends Omit<CompletionRow, 'status'> {
+  status: 'not_done';
+  reason: string;
+  note: string | null;
+}
+
+/** What an engine hands the app to save: a Done (completions) or a "didn't do it" (misses). */
+export type EngineRecord = CompletionRow | MissRecord;
 
 /**
  * The prayer-time columns of settings (migration prayer_times). Defaults are Ariana, Tunis with the
@@ -165,6 +209,8 @@ export interface Settings extends Partial<PrayerSettings>, Partial<ModeSettings>
   refire_seconds: number;
   pass_cap: number;
   grace_minutes: number;
+  /** 'yyyy-MM-dd': scores, streaks and ranks count from here; null counts everything. See statsStartOf. */
+  stats_start?: string | null;
 }
 
 export interface PassWallet {
@@ -212,6 +258,10 @@ export interface AlarmSettings extends Settings {
    * device), also per device. Absent means the prayer alarms use `sound`.
    */
   prayerSound?: string;
+  /** Sound per level, per device. A level left out uses `sound`. */
+  levelSounds?: { hard?: string; normal?: string };
+  /** Per device: the alarm screen and notifications say "Alarm" instead of the title and notes. */
+  hideDetails?: boolean;
 }
 
 /**
@@ -268,6 +318,12 @@ export interface ScheduleEventInfo {
   /** Set for a prayer or pre-prayer alarm; absent for a normal one. */
   kind?: EventKind;
   prayer?: PrayerName;
+  /** Absent (a push from before levels) is treated as 'hard': the engine must never hold back an alarm by mistake. */
+  level?: AlarmLevel;
+  /** True when the person can skip it with one tap (marked "fine to skip", or soft). */
+  skippable?: boolean;
+  /** The alarm's minimum version, offered next to the reasons. */
+  minVersion?: string;
 }
 
 /**
@@ -334,7 +390,7 @@ export interface AlarmAdapter {
    * `ackCompletions`, so a failed or interrupted upsert loses nothing and the next call returns them again.
    * Empty where main saves completions itself (desktop) or the app writes them straight away.
    */
-  peekCompletions(): Promise<CompletionRow[]>;
+  peekCompletions(): Promise<EngineRecord[]>;
   /** Forgets completions (by their row `id`) the server has accepted. Unknown ids are ignored. */
   ackCompletions(ids: string[]): Promise<void>;
   /**
@@ -345,6 +401,13 @@ export interface AlarmAdapter {
   getPendingDoneOccurrences(): Promise<string[]>;
   getPermissionStatus(): Promise<PermissionStatus>;
   openPermissionSettings(): Promise<void>;
+  /** Focus mode and the waiting list of this device's engine; null where there is no engine (the browser). */
+  getFocusStatus(): Promise<FocusStatus | null>;
+  /** Starts (or replaces) a focus session; null minutes means until stopped. */
+  startFocus(minutes: number | null): Promise<void>;
+  stopFocus(): Promise<void>;
+  /** Answers one waiting item. False when it is no longer waiting. */
+  answerWaiting(occurrenceId: string, answer: WaitingAnswer): Promise<boolean>;
 }
 
 /** The four built-in modes; Normal is the absence of a mode, not a row. */

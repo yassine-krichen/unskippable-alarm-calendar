@@ -1,4 +1,4 @@
-import type { CalendarHoliday, ModeRow, Settings, StretchDay } from '@alarm-calendar/core';
+import type { CalendarHoliday, ModeRow, Settings, StretchDay, TaskRow } from '@alarm-calendar/core';
 import { useMemo } from 'react';
 
 import { useEventsStore } from '@/features/events/events-store';
@@ -7,6 +7,9 @@ import { useHolidays } from '@/features/holidays/use-holidays';
 import { modesByDay } from '@/features/modes/mode-status';
 import { useModeTimeline } from '@/features/modes/use-modes';
 import { usePassesStore } from '@/features/passes/passes-store';
+
+import { dayTasks, toTaskCalendarEvents, type TaskCalendarEvent } from '@/features/tasks/task-days';
+import { useTasksStore } from '@/features/tasks/tasks-store';
 
 import {
   expandOccurrences,
@@ -36,6 +39,9 @@ export interface CalendarData {
   holidays: ReturnType<typeof useHolidays>;
   modeDays: ReadonlyMap<string, ModeRow>;
   cheatDaySet: ReadonlySet<string>;
+  /** Open to-dos on a day without a time, by day. */
+  tasksByDay: ReadonlyMap<string, readonly TaskRow[]>;
+  taskEvents: TaskCalendarEvent[];
   /** Holidays by day and the days inside a stretch such as Ramadan, for the agenda. */
   holidayDays: ReadonlyMap<string, readonly CalendarHoliday[]>;
   stretchDays: ReadonlyMap<string, StretchDay>;
@@ -81,6 +87,10 @@ export function useCalendarData(view: CalendarView, anchor: string, settings: Se
   // The days a mode covers most of, marked quietly in the grid and the agenda.
   const modeDays = useMemo(() => modesByDay(modeTimeline, range.start, range.end, tz), [modeTimeline, range, tz]);
 
+  const tasks = useTasksStore((state) => state.rows);
+  const tasksByDay = useMemo(() => dayTasks(tasks), [tasks]);
+  const taskEvents = useMemo(() => toTaskCalendarEvents(tasksByDay), [tasksByDay]);
+
   return {
     range,
     allOccurrences,
@@ -95,6 +105,8 @@ export function useCalendarData(view: CalendarView, anchor: string, settings: Se
     holidays,
     modeDays,
     cheatDaySet,
+    tasksByDay,
+    taskEvents,
     holidayDays: holidays.byDay,
     stretchDays: holidays.stretches,
   };

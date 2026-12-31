@@ -7,12 +7,14 @@ vi.mock('@/lib/supabase', async () => {
   return { supabase: fakeClient };
 });
 
-import { createEvents, deactivateEvent, deactivateEvents, fetchActiveEvents, resetGroupIdColumnProbe, updateEvent, useGroupIdSupport } from './events-api';
+import { hasColumn } from '@/lib/optional-columns';
+
+import { createEvents, deactivateEvent, deactivateEvents, fetchActiveEvents, resetEventColumns, updateEvent } from './events-api';
 import type { EventWriteInput } from './event-form';
 
 beforeEach(() => {
   fake.reset();
-  resetGroupIdColumnProbe();
+  resetEventColumns();
 });
 
 describe('deactivateEvent', () => {
@@ -127,6 +129,17 @@ describe('reading before the group_id migration is pushed', () => {
     expect(String(fake.calls[0]?.payload)).not.toMatch(/group_id/);
   });
 
+  it('does the same for agent_key, so a project without that migration still gets its alarms', async () => {
+    fake.queued['select:events'] = [
+      Promise.resolve({ data: null, error: { code: '42703', message: 'column events.agent_key does not exist' } }),
+    ];
+    fake.responses['select:events'] = { data: [{ id: 'e1' }], error: null };
+
+    expect((await fetchActiveEvents()).data).toEqual([{ id: 'e1' }]);
+    expect(String(fake.calls[1]?.payload)).not.toMatch(/agent_key/);
+    expect(hasColumn('events', 'agent_key')).toBe(false);
+  });
+
   it('also retries the read-back of a write, so a plain alarm still saves', async () => {
     fake.queued['update:events'] = [Promise.resolve(missingColumn)];
     fake.responses['update:events'] = { data: { id: 'e1' }, error: null };
@@ -149,7 +162,7 @@ describe('reading before the group_id migration is pushed', () => {
     await createEvents([INPUT]);
 
     expect(fake.names()).toEqual(['insert:events', 'insert:events']);
-    expect(useGroupIdSupport.getState().missing).toBe(true);
+    expect(hasColumn('events', 'group_id')).toBe(false);
   });
 
   it('surfaces another error that merely mentions group_id instead of masking it', async () => {
@@ -162,7 +175,7 @@ describe('reading before the group_id migration is pushed', () => {
 
     expect(result.error).toMatch(/duplicate key/);
     expect(fake.calls).toHaveLength(1);
-    expect(useGroupIdSupport.getState().missing).toBe(false);
+    expect(hasColumn('events', 'group_id')).toBe(true);
   });
 
   it('does not treat a missing-column code for some other column as the group_id case', async () => {
@@ -173,11 +186,11 @@ describe('reading before the group_id migration is pushed', () => {
   });
 
   it('reports the column as missing so the UI can hide the birthday template', async () => {
-    expect(useGroupIdSupport.getState().missing).toBe(false);
+    expect(hasColumn('events', 'group_id')).toBe(true);
     fake.queued['select:events'] = [Promise.resolve(missingColumn)];
     fake.responses['select:events'] = { data: [], error: null };
     await fetchActiveEvents();
-    expect(useGroupIdSupport.getState().missing).toBe(true);
+    expect(hasColumn('events', 'group_id')).toBe(false);
   });
 
   it('does not hide other errors behind a retry', async () => {

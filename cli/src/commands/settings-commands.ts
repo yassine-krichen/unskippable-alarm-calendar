@@ -1,4 +1,4 @@
-import { WRITABLE_SETTINGS_COLUMNS, assertValidTimeZone } from '@alarm-calendar/core';
+import { WRITABLE_SETTINGS_COLUMNS, assertValidTimeZone, isRealDate } from '@alarm-calendar/core';
 
 import { CliError } from '../errors';
 import { parseWeekday } from '../events/event-spec';
@@ -65,6 +65,14 @@ const SETTING_SPECS: Record<string, SettingSpec> = {
   refire_seconds: integer(1, 3600),
   grace_minutes: integer(0, 10080),
   exam_mode_days_before: integer(0, 60),
+  stats_start: {
+    describe: 'date like 2027-01-01 that scores count from, or none for everything',
+    parse(raw) {
+      if (raw.toLowerCase() === 'none') return null;
+      if (!isRealDate(raw)) throw new CliError('invalid_input', `Expected a date like 2027-01-01, or none, got "${raw}".`);
+      return raw;
+    },
+  },
   latitude: decimal(-65, 65),
   longitude: decimal(-180, 180),
   location_label: {

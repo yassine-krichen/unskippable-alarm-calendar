@@ -17,6 +17,11 @@ import {
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import type { Occurrence } from '@/features/calendar/calendar-events';
+import { ChecklistView } from '@/features/checklists/checklist-view';
+import { EarlierList } from '@/features/misses/earlier-list';
+import { useReviewEntries } from '@/features/review/use-review';
+import { useSettingsStore } from '@/features/settings/settings-store';
+import { zonedDate } from '@/lib/zoned-time';
 import { EventRank } from '@/features/habits/event-rank';
 import { hapticWarning } from '@/lib/haptics';
 
@@ -41,6 +46,10 @@ export function EventDetailsView({ event, occurrence, canDelete, onEdit, onDone 
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const repeating = event.repeat_unit !== 'none';
+  const tz = useSettingsStore((state) => state.settings?.timezone ?? 'UTC');
+  const now = new Date();
+  const day = occurrence?.day ?? zonedDate(now, tz);
+  const rang = (useReviewEntries(day, day) ?? []).filter((entry) => entry.eventId === event.id && entry.at.getTime() === occurrence?.start.getTime());
 
   async function onConfirmDelete(): Promise<void> {
     setDeleting(true);
@@ -64,11 +73,18 @@ export function EventDetailsView({ event, occurrence, canDelete, onEdit, onDone 
         <dl className="flex flex-col gap-3 text-sm">
           <DetailRow label="Repeat">{describeRepeatRule(event)}</DetailRow>
           <DetailRow label="Snooze">{describeSnooze(event.max_snoozes, event.snooze_minutes)}</DetailRow>
+          {event.min_version ? <DetailRow label="Smallest version that counts">{event.min_version}</DetailRow> : null}
           <DetailRow label="Cheat days">
             {event.passable ? 'A cheat day can silence it' : 'Always rings, even on a cheat day'}
           </DetailRow>
-          {event.notes ? <DetailRow label="Notes">{event.notes}</DetailRow> : null}
         </dl>
+        {event.notes ? <ChecklistView eventId={event.id} day={day} notes={event.notes} /> : null}
+        {rang.length > 0 ? (
+          <div className="flex flex-col gap-2">
+            <h3 className="text-sm text-muted-foreground">This one</h3>
+            <EarlierList entries={rang} tz={tz} />
+          </div>
+        ) : null}
       </div>
 
       <FormFooter>

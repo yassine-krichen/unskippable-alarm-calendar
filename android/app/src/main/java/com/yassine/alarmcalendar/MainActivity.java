@@ -5,6 +5,7 @@ import android.os.Bundle;
 import com.getcapacitor.BridgeActivity;
 import com.yassine.alarmcalendar.alarm.AlarmController;
 import com.yassine.alarmcalendar.alarm.AlarmEnginePlugin;
+import com.yassine.alarmcalendar.lock.AppLockPlugin;
 import com.yassine.alarmcalendar.pickers.NativePickersPlugin;
 import com.yassine.alarmcalendar.update.AppUpdatePlugin;
 
@@ -15,6 +16,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(AlarmEnginePlugin.class);
         registerPlugin(AppUpdatePlugin.class);
         registerPlugin(NativePickersPlugin.class);
+        registerPlugin(AppLockPlugin.class);
         super.onCreate(savedInstanceState);
     }
 

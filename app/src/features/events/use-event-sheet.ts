@@ -4,6 +4,8 @@ import { useState } from 'react';
 import type { Occurrence } from '@/features/calendar/calendar-events';
 import { nextFullHour, type EventSlot } from '@/features/calendar/new-event-slot';
 import { useExamsStore } from '@/features/exams/exams-store';
+import { openTask } from '@/features/tasks/open-task-store';
+import { useTasksStore } from '@/features/tasks/tasks-store';
 import { zonedDate, zonedParts } from '@/lib/zoned-time';
 
 import type { EventFormTarget } from './event-form-view';
@@ -41,6 +43,11 @@ export function useEventSheet(settings: Settings): EventSheetController {
   function openEdit(eventId: string, occurrence: Occurrence | null = null): void {
     const event = events.find((candidate) => candidate.id === eventId);
     if (!event) return;
+    // The alarm of a to-do or shopping item is edited as that item.
+    if (event.task_id != null && useTasksStore.getState().rows.some((task) => task.id === event.task_id)) {
+      openTask(event.task_id);
+      return;
+    }
     const slot = { date: zonedDate(new Date(), tz), time: '09:00' };
     // An alarm of an exam (its own alarm, a session, a catch-up) edits as that exam.
     const exam = event.exam_id ? exams.find((candidate) => candidate.id === event.exam_id) : undefined;

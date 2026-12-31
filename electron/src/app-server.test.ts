@@ -80,7 +80,7 @@ describe('buildCsp', () => {
   });
 
   it('allows no remote host at all when the build has no Supabase origin', () => {
-    expect(buildCsp(null, resolveAppLocation(null))).toContain("connect-src 'self';");
+    expect(buildCsp(null, resolveAppLocation(null))).toContain("connect-src 'self' https://api.open-meteo.com;");
   });
 });
 

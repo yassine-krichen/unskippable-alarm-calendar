@@ -1,3 +1,4 @@
+import { statsStartOf } from '@alarm-calendar/core';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { InfoIcon, LogOutIcon, MoonIcon, SlidersHorizontalIcon, SunIcon } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
@@ -5,6 +6,7 @@ import { Controller, useForm } from 'react-hook-form';
 import { useNavigate } from 'react-router';
 import { toast } from 'sonner';
 
+import { DatePicker } from '@/components/date-picker';
 import { useTheme } from '@/components/theme-provider';
 import { Button } from '@/components/ui/button';
 import {
@@ -23,11 +25,16 @@ import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { PageHeader } from '@/features/app-shell/page-header';
 import { signOut } from '@/features/auth/auth-api';
 import { useAuthStore } from '@/features/auth/auth-store';
+import { LockSettings } from '@/features/lock/lock-settings';
+import { removeLock } from '@/features/lock/lock-store';
 import { PermissionsPanel } from '@/features/permissions/permissions-panel';
 import { useUpdateStore } from '@/features/updates/update-store';
 import { useIsPhoneLayout } from '@/hooks/use-media-query';
+import { useHasColumn } from '@/lib/optional-columns';
 import { detectPlatform } from '@/lib/platform';
+import { pickerWeekStart } from '@/lib/zoned-time';
 
+import { AlarmSoundFields } from './alarm-sound-fields';
 import { holidayFormToPatch, holidayFormValues } from './holiday-settings';
 import { HolidaySettingsSection } from './holiday-settings-section';
 import { prayerFormToPatch, prayerFormValues } from './prayer-settings';
@@ -35,7 +42,6 @@ import { PrayerSettingsSection } from './prayer-settings-section';
 import {
   GRACE_OPTIONS,
   REFIRE_OPTIONS,
-  SOUND_OPTIONS,
   WEEK_START_OPTIONS,
   listTimeZones,
   minutes,
@@ -46,7 +52,6 @@ import {
   type SettingsFormValues,
 } from './settings-options';
 import { saveSettings, useSettingsStore } from './settings-store';
-import { getSoundId, setSoundId as saveSoundId } from './sound-preference';
 
 function labelFor(options: readonly Option[], value: number): string {
   return options.find((option) => option.value === value)?.label ?? String(value);
@@ -63,8 +68,8 @@ export function SettingsPage() {
   const { theme, setTheme } = useTheme();
   const platform = detectPlatform();
   const updateAvailable = useUpdateStore((state) => state.latest !== null);
+  const hasStatsStart = useHasColumn('settings', 'stats_start');
   const [signingOut, setSigningOut] = useState(false);
-  const [soundId, setSoundId] = useState(getSoundId);
   const desktop = platform === 'electron' ? window.desktopApi : undefined;
   // Null until the desktop app answers; the switch stays disabled meanwhile.
   const [autostart, setAutostart] = useState<boolean | null>(null);
@@ -93,6 +98,7 @@ export function SettingsPage() {
           weekStartsOn: settings.week_starts_on,
           refireSeconds: settings.refire_seconds,
           graceMinutes: settings.grace_minutes,
+          statsStart: statsStartOf(settings) ?? '',
           ...prayerFormValues(settings),
           ...holidayFormValues(settings),
         }
@@ -120,6 +126,7 @@ export function SettingsPage() {
       week_starts_on: values.weekStartsOn,
       refire_seconds: values.refireSeconds,
       grace_minutes: values.graceMinutes,
+      ...(hasStatsStart ? { stats_start: values.statsStart === '' ? null : values.statsStart } : {}),
       ...prayerFormToPatch(values),
       ...holidayFormToPatch(values),
     });
@@ -136,13 +143,8 @@ export function SettingsPage() {
     const result = await signOut();
     setSigningOut(false);
     if (result.error !== null) toast.error("Couldn't sign out. Check your connection and try again.");
-  }
-
-  function onSoundChange(next: string): void {
-    setSoundId(next);
-    if (!saveSoundId(next)) {
-      toast.error("Couldn't remember the sound on this device. The browser blocked storage.");
-    }
+    // The PIN was this person's; whoever signs in next sets their own.
+    else removeLock();
   }
 
   async function onAutostartChange(next: boolean): Promise<void> {
@@ -307,34 +309,43 @@ export function SettingsPage() {
               )}
             />
 
-            <Field>
-              <FieldLabel htmlFor="settings-sound">Alarm sound</FieldLabel>
-              <Select
-                value={soundId}
-                items={SOUND_OPTIONS.map((option) => ({ value: option.id, label: option.label }))}
-                onValueChange={(next) => {
-                  if (typeof next === 'string') onSoundChange(next);
-                }}
-              >
-                <SelectTrigger id="settings-sound" className="w-full">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {SOUND_OPTIONS.map((option) => (
-                    <SelectItem key={option.id} value={option.id}>
-                      {option.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              <FieldDescription>
-                Remembered on this device only.
-              </FieldDescription>
-            </Field>
+            <AlarmSoundFields />
           </FieldGroup>
         </FieldSet>
 
         <Separator />
+
+        {hasStatsStart ? (
+          <>
+            <FieldSet>
+              <FieldLegend>Scores</FieldLegend>
+              <Controller
+                name="statsStart"
+                control={form.control}
+                render={({ field, fieldState }) => (
+                  <Field data-invalid={fieldState.invalid}>
+                    <FieldLabel htmlFor="settings-stats-start">Count from</FieldLabel>
+                    <DatePicker
+                      id="settings-stats-start"
+                      value={field.value}
+                      onChange={(date) => field.onChange(date)}
+                      weekStartsOn={pickerWeekStart(settings.week_starts_on)}
+                      placeholder="The beginning"
+                      clearable
+                      invalid={fieldState.invalid}
+                    />
+                    <FieldDescription>
+                      Scores, streaks and ranks start here. Nothing older is deleted: it stays in the reviews, and clearing the date counts it again.
+                    </FieldDescription>
+                    {fieldState.invalid ? <FieldError errors={[fieldState.error]} /> : null}
+                  </Field>
+                )}
+              />
+            </FieldSet>
+
+            <Separator />
+          </>
+        ) : null}
 
         <PrayerSettingsSection form={form} settings={settings} />
 
@@ -387,6 +398,12 @@ export function SettingsPage() {
           </Field>
         </FieldSet>
 
+        <Separator />
+        <FieldSet>
+          <FieldLegend>Privacy</FieldLegend>
+          <LockSettings />
+        </FieldSet>
+
         {platform === 'electron' ? (
           <>
             <Separator />
@@ -395,7 +412,7 @@ export function SettingsPage() {
               <Field orientation="horizontal">
                 <div className="flex flex-1 flex-col gap-1">
                   <FieldLabel htmlFor="settings-autostart">Start with the computer</FieldLabel>
-                  <FieldDescription>Runs in the tray so alarms ring even with the window closed.</FieldDescription>
+                  <FieldDescription>Opens the calendar when you sign in. Closing it keeps it in the tray, so alarms still ring.</FieldDescription>
                 </div>
                 <Switch
                   id="settings-autostart"
@@ -455,7 +472,7 @@ export function SettingsPage() {
           </div>
         </FieldSet>
 
-        <div className="fixed inset-x-0 bottom-0 border-t bg-background/95 px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur sm:px-6">
+        <div className="fixed right-0 bottom-0 left-(--sidebar-w,0px) border-t bg-background/95 px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur sm:px-6">
           <div className="mx-auto flex w-full max-w-2xl items-center gap-3">
             <p className="flex-1 text-sm text-muted-foreground" aria-live="polite">
               {form.formState.isDirty ? 'You have unsaved changes.' : 'All changes saved.'}

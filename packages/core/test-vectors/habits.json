@@ -840,7 +840,7 @@
       }
     },
     {
-      "name": "Paris spring DST: 08:00 local moves from 07:00Z to 06:00Z, a cheat day excuses without adding to the streak, mixed timestamp formats match, a completion at the old offset does not",
+      "name": "Paris spring DST: 08:00 local moves from 07:00Z to 06:00Z, a cheat day excuses without adding to the streak, mixed timestamp formats match, a completion an hour off still counts for its day",
       "now": "2026-03-31T12:00:00Z",
       "settings": {
         "timezone": "Europe/Paris",
@@ -900,26 +900,26 @@
           {
             "event_id": "daily",
             "window_days": 28,
-            "done": 4,
-            "missed": 1,
+            "done": 5,
+            "missed": 0,
             "excused": 1,
             "pending": 0,
-            "score": 64.132361362,
-            "tier": "gold",
-            "current_streak": 1,
-            "best_streak": 3,
+            "score": 98.120571885,
+            "tier": "diamond",
+            "current_streak": 5,
+            "best_streak": 5,
             "outcomes": [
               "done",
               "done",
               "done",
-              "missed",
+              "done",
               "excused",
               "done"
             ]
           }
         ],
-        "overall_score": 64.132361362,
-        "overall_tier": "gold"
+        "overall_score": 98.120571885,
+        "overall_tier": "diamond"
       }
     },
     {

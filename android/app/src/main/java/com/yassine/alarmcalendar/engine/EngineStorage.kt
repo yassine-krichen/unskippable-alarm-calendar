@@ -81,6 +81,11 @@ object StateCodec {
                     .put("labelled", s.labelled)
                     .put("windowEnd", s.windowEndMs?.let(Instants::format) ?: JSONObject.NULL)
                     .put("lastCall", s.lastCall)
+                    .put("level", s.level ?: JSONObject.NULL)
+                    .put("skippable", s.skippable)
+                    .put("minVersion", s.minVersion ?: JSONObject.NULL)
+                    .put("quietUntil", s.quietUntilMs?.let(Instants::format) ?: JSONObject.NULL)
+                    .put("soundFrom", s.soundFromMs?.let(Instants::format) ?: JSONObject.NULL)
             )
         }
         val handled = JSONObject()
@@ -92,6 +97,8 @@ object StateCodec {
                     .put("id", c.id).put("user_id", c.userId).put("event_id", c.eventId)
                     .put("occurrence_at", c.occurrenceAt).put("status", c.status)
                     .put("snoozes_used", c.snoozesUsed).put("done_at", c.doneAt)
+                    .put("reason", c.reason ?: JSONObject.NULL).put("note", c.note ?: JSONObject.NULL)
+                    .put("percent", c.percent ?: JSONObject.NULL)
             )
         }
         return JSONObject()
@@ -101,6 +108,69 @@ object StateCodec {
             .put("pendingCompletions", pending)
             .put("knownCompletions", JSONArray(state.knownCompletions))
             .put("lastHorizonNoticeAt", state.lastHorizonNoticeAtMs)
+            .put("focus", state.focus?.let(::focusToJson) ?: JSONObject.NULL)
+            .put("waiting", waitingToJson(state.waiting))
+    }
+
+    private fun focusToJson(focus: FocusSession): JSONObject =
+        JSONObject()
+            .put("startedAt", Instants.format(focus.startedAtMs))
+            .put("endsAt", Instants.format(focus.endsAtMs))
+            .put("openEnded", focus.openEnded)
+            .put("held", waitingToJson(focus.held))
+
+    /** Null when it cannot be read: with no focus everything rings, which is the safe direction. */
+    private fun focusFromJson(json: JSONObject): FocusSession? {
+        val startedAt = (json.opt("startedAt") as? String)?.let(Instants::parse) ?: return null
+        val endsAt = (json.opt("endsAt") as? String)?.let(Instants::parse) ?: return null
+        return FocusSession(startedAt, endsAt, json.optBoolean("openEnded", false), waitingFromJson(json.optJSONArray("held")))
+    }
+
+    private fun waitingToJson(items: List<WaitingItem>): JSONArray {
+        val array = JSONArray()
+        for (w in items) {
+            array.put(
+                JSONObject()
+                    .put("eventId", w.eventId).put("occurrenceAt", w.occurrenceAt)
+                    .put("title", w.title).put("notes", w.notes ?: JSONObject.NULL)
+                    .put("level", w.level).put("skippable", w.skippable).put("source", w.source)
+                    .put("kind", w.kind ?: JSONObject.NULL).put("minVersion", w.minVersion ?: JSONObject.NULL)
+                    .put("userId", w.userId).put("snoozesUsed", w.snoozesUsed)
+                    .put("maxSnoozes", w.maxSnoozes).put("snoozeMinutes", w.snoozeMinutes)
+                    .put("soundId", w.soundId ?: JSONObject.NULL).put("announced", w.announced)
+            )
+        }
+        return array
+    }
+
+    private fun waitingFromJson(array: JSONArray?): MutableList<WaitingItem> {
+        val items = mutableListOf<WaitingItem>()
+        for (i in 0 until (array?.length() ?: 0)) {
+            val json = array?.optJSONObject(i) ?: continue
+            val eventId = json.optString("eventId", "")
+            val occurrenceAt = json.optString("occurrenceAt", "")
+            if (!Instants.isUuid(eventId) || Instants.parseOccurrenceId("$eventId@$occurrenceAt") == null) continue
+            items.add(
+                WaitingItem(
+                    eventId = eventId,
+                    occurrenceAt = occurrenceAt,
+                    title = json.optString("title", "Alarm").ifBlank { "Alarm" },
+                    notes = json.opt("notes") as? String,
+                    level = json.optString("level", Level.NORMAL),
+                    skippable = json.optBoolean("skippable", false),
+                    source = json.optString("source", WaitingItem.SOURCE_FOCUS),
+                    kind = json.opt("kind") as? String,
+                    minVersion = json.opt("minVersion") as? String,
+                    userId = json.optString("userId", ""),
+                    snoozesUsed = json.optInt("snoozesUsed", 0),
+                    maxSnoozes = json.optInt("maxSnoozes", 0),
+                    snoozeMinutes = json.optInt("snoozeMinutes", 5).coerceAtLeast(1),
+                    soundId = json.opt("soundId") as? String,
+                    announced = json.optBoolean("announced", false),
+                )
+            )
+        }
+        return items
     }
 
     fun fromJson(root: JSONObject): EngineState {
@@ -130,6 +200,11 @@ object StateCodec {
                         // Absent in a state written before prayer windows: the plain alarm rules.
                         windowEndMs = (json.opt("windowEnd") as? String)?.let(Instants::parse),
                         lastCall = json.optBoolean("lastCall", false),
+                        level = json.opt("level") as? String,
+                        skippable = json.optBoolean("skippable", false),
+                        minVersion = json.opt("minVersion") as? String,
+                        quietUntilMs = (json.opt("quietUntil") as? String)?.let(Instants::parse),
+                        soundFromMs = (json.opt("soundFrom") as? String)?.let(Instants::parse),
                     )
                 )
             }
@@ -151,6 +226,9 @@ object StateCodec {
                         status = json.optString("status", "done"),
                         snoozesUsed = json.optInt("snoozes_used", 0),
                         doneAt = json.optString("done_at", ""),
+                        reason = json.opt("reason") as? String,
+                        note = json.opt("note") as? String,
+                        percent = (json.opt("percent") as? Number)?.toInt(),
                     )
                 )
             }
@@ -159,6 +237,8 @@ object StateCodec {
             for (i in 0 until array.length()) (array.opt(i) as? String)?.let(state.knownCompletions::add)
         }
         state.lastHorizonNoticeAtMs = root.optLong("lastHorizonNoticeAt", 0L)
+        state.focus = root.optJSONObject("focus")?.let(::focusFromJson)
+        state.waiting.addAll(waitingFromJson(root.optJSONArray("waiting")))
         return state
     }
 }

@@ -122,7 +122,7 @@ export function examModeWindows(
   return windows;
 }
 
-const NO_MODES: ModeTimeline = {
+export const NO_MODES: ModeTimeline = {
   active: false,
   windows: [],
   at: () => null,

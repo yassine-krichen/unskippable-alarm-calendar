@@ -1,5 +1,5 @@
 import type { CustomSoundInfo, Settings } from '@alarm-calendar/core';
-import { FileAudioIcon, LocateFixedIcon, PlayIcon, SquareIcon, Trash2Icon } from 'lucide-react';
+import { FileAudioIcon, LocateFixedIcon, Trash2Icon } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Controller, useWatch, type UseFormReturn } from 'react-hook-form';
 import { toast } from 'sonner';
@@ -14,6 +14,7 @@ import { Switch } from '@/components/ui/switch';
 import { CUSTOM_SOUND_ID, soundUrl } from '@/features/alarm/alarm-sounds';
 import { detectPlatform } from '@/lib/platform';
 
+import { PreviewButton, useSoundPreview } from './alarm-sound-fields';
 import {
   OFFSET_FIELDS,
   PRE_PRAYER_OPTIONS,
@@ -23,10 +24,9 @@ import {
 } from './prayer-settings';
 import { SOUND_OPTIONS, withCurrentOption, type SettingsFormValues } from './settings-options';
 import { switchPrayers } from './settings-store';
-import { getPrayerSoundId, setPrayerSoundId } from './sound-preference';
+import { getPrayerSoundId, getSoundId, setPrayerSoundId } from './sound-preference';
 
 const SAME_AS_ALARM = 'same';
-const PREVIEW_MAX_MS = 8_000;
 
 interface PrayerSettingsSectionProps {
   form: UseFormReturn<SettingsFormValues>;
@@ -407,9 +407,8 @@ function PrayerSoundField({ desktop }: { desktop: Window['desktopApi'] }) {
   const [choice, setChoice] = useState<string>(() => getPrayerSoundId() ?? SAME_AS_ALARM);
   // undefined while the desktop app answers.
   const [custom, setCustom] = useState<CustomSoundInfo | null | undefined>(desktop === undefined ? null : undefined);
-  const [playing, setPlaying] = useState(false);
-  const audioRef = useRef<HTMLAudioElement | null>(null);
-  const stopTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const preview = useSoundPreview();
+  const playing = preview.playing !== null;
   const objectUrl = useRef<string | null>(null);
 
   useEffect(() => {
@@ -428,18 +427,20 @@ function PrayerSoundField({ desktop }: { desktop: Window['desktopApi'] }) {
     };
   }, [desktop]);
 
-  useEffect(() => () => stopPreview(), []);
+  useEffect(() => releaseFile, []);
 
-  function stopPreview(): void {
-    if (stopTimer.current !== null) clearTimeout(stopTimer.current);
-    audioRef.current?.pause();
-    audioRef.current = null;
+  function releaseFile(): void {
     if (objectUrl.current !== null) URL.revokeObjectURL(objectUrl.current);
     objectUrl.current = null;
-    setPlaying(false);
+  }
+
+  function stopPreview(): void {
+    preview.stop();
+    releaseFile();
   }
 
   function apply(next: string): void {
+    stopPreview();
     setChoice(next);
     if (!setPrayerSoundId(next === SAME_AS_ALARM ? null : next)) {
       toast.error("Couldn't remember the prayer sound on this device. The browser blocked storage.");
@@ -478,7 +479,8 @@ function PrayerSoundField({ desktop }: { desktop: Window['desktopApi'] }) {
       stopPreview();
       return;
     }
-    let source = soundUrl(choice === SAME_AS_ALARM ? null : choice);
+    releaseFile();
+    let source = soundUrl(choice === SAME_AS_ALARM ? getSoundId() : choice);
     if (choice === CUSTOM_SOUND_ID && desktop !== undefined) {
       const data = await desktop.readCustomSound().catch(() => null);
       if (data === null) {
@@ -488,24 +490,11 @@ function PrayerSoundField({ desktop }: { desktop: Window['desktopApi'] }) {
       objectUrl.current = URL.createObjectURL(new Blob([data.data as BlobPart], { type: data.mime }));
       source = objectUrl.current;
     }
-    const audio = new Audio(source);
-    audioRef.current = audio;
-    audio.addEventListener('ended', stopPreview, { once: true });
-    audio.addEventListener(
-      'error',
-      () => {
-        toast.error("That sound couldn't be played.");
-        stopPreview();
-      },
-      { once: true }
-    );
-    setPlaying(true);
-    stopTimer.current = setTimeout(stopPreview, PREVIEW_MAX_MS);
-    audio.play().catch(() => stopPreview());
+    preview.toggle('prayer', source, 'hard');
   }
 
   const options = [
-    { value: SAME_AS_ALARM, label: 'Same as the alarm sound' },
+    { value: SAME_AS_ALARM, label: 'Same as hard alarms' },
     ...SOUND_OPTIONS.map((option) => ({ value: option.id, label: option.label })),
     ...(desktop !== undefined ? [{ value: CUSTOM_SOUND_ID, label: custom ? `My file: ${custom.name}` : 'My own file' }] : []),
   ];
@@ -536,18 +525,10 @@ function PrayerSoundField({ desktop }: { desktop: Window['desktopApi'] }) {
               ))}
             </SelectContent>
           </Select>
-          <Button
-            type="button"
-            variant="outline"
-            aria-label={playing ? 'Stop the preview' : 'Play the prayer sound'}
-            onClick={() => void togglePreview()}
-          >
-            {playing ? <SquareIcon data-icon="inline-start" /> : <PlayIcon data-icon="inline-start" />}
-            {playing ? 'Stop' : 'Play'}
-          </Button>
+          <PreviewButton playing={playing} label="prayer sound" onClick={() => void togglePreview()} />
         </div>
         <FieldDescription>
-          Remembered on this device only. The reminders keep the normal alarm sound.
+          Remembered on this device only. The reminders use the sound of normal alarms.
           {desktop === undefined ? ' Choosing your own file is available in the desktop app.' : ''}
         </FieldDescription>
       </Field>

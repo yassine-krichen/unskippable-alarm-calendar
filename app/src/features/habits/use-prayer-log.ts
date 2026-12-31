@@ -1,7 +1,8 @@
-import { HABIT_WINDOW_DAYS, prayerLog, type PrayerLogEntry } from '@alarm-calendar/core';
+import { HABIT_WINDOW_DAYS, prayerLog, withoutMissed, type PrayerLogEntry } from '@alarm-calendar/core';
 import { useMemo } from 'react';
 
 import { useEventsStore } from '@/features/events/events-store';
+import { useMissesStore } from '@/features/misses/misses-store';
 import { useSettingsStore } from '@/features/settings/settings-store';
 import { useNow } from '@/hooks/use-now';
 
@@ -17,13 +18,14 @@ export function usePrayerLog(): PrayerLogEntry[] | null {
   const settings = useSettingsStore((state) => state.settings);
   const events = useEventsStore((state) => state.events);
   const completions = useHabitCompletionsStore((state) => state.completions);
+  const misses = useMissesStore((state) => state.misses);
   const status = useHabitCompletionsStore((state) => state.status);
   const now = useNow();
 
   return useMemo(() => {
     if (settings === null || status !== 'ready') return null;
-    return prayerLog(events, completions, settings, now, now.getTime() - HABIT_WINDOW_DAYS * MS_PER_DAY);
-  }, [settings, events, completions, status, now]);
+    return prayerLog(events, withoutMissed(completions, misses), settings, now, now.getTime() - HABIT_WINDOW_DAYS * MS_PER_DAY);
+  }, [settings, events, completions, misses, status, now]);
 }
 
 /** How many prayers can still be made up; null while it is not known. */

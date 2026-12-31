@@ -1,0 +1,16 @@
+{
+  "description": "How an alarm sounds, shared by packages/core/src/alarm-sound.test.ts and android AlarmSoundTest.kt: the bundled sound ids, the silence while a choice is open, and the player volume (0 to 1) some milliseconds after the sound started.",
+  "sounds": ["dawn", "harbor", "lantern", "meadow", "bell", "chime", "pulse"],
+  "default": "dawn",
+  "decisionSilenceMs": 60000,
+  "volume": [
+    { "level": "hard", "elapsedMs": 0, "volume": 0.3 },
+    { "level": "hard", "elapsedMs": 15000, "volume": 0.65 },
+    { "level": "hard", "elapsedMs": 30000, "volume": 1 },
+    { "level": "hard", "elapsedMs": 600000, "volume": 1 },
+    { "level": "normal", "elapsedMs": -5, "volume": 0.12 },
+    { "level": "normal", "elapsedMs": 0, "volume": 0.12 },
+    { "level": "normal", "elapsedMs": 30000, "volume": 0.56 },
+    { "level": "normal", "elapsedMs": 60000, "volume": 1 }
+  ]
+}

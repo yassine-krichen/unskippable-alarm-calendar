@@ -38,6 +38,7 @@
     --color-card-foreground: var(--card-foreground);
     --color-card: var(--card);
     --color-foreground: var(--foreground);
+    --color-brand: var(--brand);
     --color-background: var(--background);
     --radius-sm: calc(var(--radius) * 0.6);
     --radius-md: calc(var(--radius) * 0.8);
@@ -73,6 +74,8 @@
     --chart-4: oklch(0.371 0 0);
     --chart-5: oklch(0.269 0 0);
     --radius: 0.625rem;
+    /* The logo's orange (docs/brand): today, and what rings. 3.1:1 on white and 6.3:1 on black, so for shapes, not for small text. */
+    --brand: #f2670a;
     --sidebar: oklch(0.985 0 0);
     --sidebar-foreground: oklch(0.145 0 0);
     --sidebar-primary: oklch(0.205 0 0);
@@ -249,6 +252,14 @@
  * page 3.7:1 or more and against the chip fill 3.3:1 or more. Ramadan also washes each of its days with --hol-stretch.
  */
 :root {
+  --sky-sun: oklch(0.79 0.17 75);
+  --sky-moon: oklch(0.72 0.05 260);
+  --sky-cloud: oklch(0.82 0.015 250);
+  --sky-cloud-dark: oklch(0.66 0.03 255);
+  --sky-water: oklch(0.62 0.14 245);
+}
+
+:root {
   --hol-public-accent: oklch(0.62 0.13 75);
   --hol-public-soft: oklch(0.965 0.04 85);
   --hol-public-ink: oklch(0.38 0.08 70);
@@ -363,11 +374,238 @@
   color: var(--foreground) !important;
 }
 
+/* A to-do on a day without a time: outlined, so it reads as something to tick and not as an alarm. */
+.task-chip {
+  --fc-classic-event: transparent;
+  --fc-classic-event-contrast: var(--foreground);
+  background-color: transparent !important;
+  color: var(--foreground) !important;
+  border: 1px dashed var(--muted-foreground) !important;
+  cursor: pointer;
+}
+.task-chip * {
+  color: var(--foreground) !important;
+}
+
+/* Bars grow from their base once, when they appear. */
+@keyframes grow-x {
+  from {
+    transform: scaleX(0);
+  }
+}
+@keyframes grow-y {
+  from {
+    transform: scaleY(0);
+  }
+}
+.grow-x {
+  transform-origin: left;
+  animation: grow-x 600ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.grow-y {
+  transform-origin: bottom;
+  animation: grow-y 600ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+/*
+ * The movements of the drawings (components/art). Only transforms and opacity, so they cost nothing to run. The endless
+ * ones start and end on the drawing's resting pose, which is where reduced motion leaves them.
+ */
+@keyframes art-hop {
+  0%,
+  70%,
+  100% {
+    transform: none;
+  }
+  80% {
+    transform: translateY(-7px) rotate(4deg);
+  }
+  90% {
+    transform: translateY(1px);
+  }
+}
+@keyframes art-rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+@keyframes art-wave {
+  50% {
+    transform: skewY(-5deg) scaleX(0.94);
+  }
+}
+@keyframes art-twinkle {
+  50% {
+    opacity: 0.25;
+  }
+}
+@keyframes art-flicker {
+  30% {
+    transform: scale(1.03, 0.96) skewX(-2deg);
+  }
+  60% {
+    transform: scale(0.97, 1.04) skewX(2deg);
+  }
+}
+@keyframes ring-fill {
+  from {
+    stroke-dashoffset: 1;
+  }
+}
+/* A higher rank: the medal lands, and days fly out of it. They rest unseen, which is where reduced motion leaves them. */
+@keyframes rank-medal {
+  from {
+    opacity: 0;
+    transform: scale(0.4) rotate(-120deg);
+  }
+  60% {
+    opacity: 1;
+    transform: scale(1.08) rotate(8deg);
+  }
+}
+@keyframes rank-piece {
+  0%,
+  35% {
+    opacity: 0;
+    transform: rotate(var(--turn)) translateY(-40px) scale(0.4);
+  }
+  50% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: rotate(var(--turn)) translateY(calc(-1 * var(--far))) rotate(160deg);
+  }
+}
+.rank-medal {
+  animation: rank-medal 800ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.rank-piece {
+  opacity: 0;
+  animation: rank-piece 1.5s ease-out;
+}
+
+/*
+ * The app lock. Everything but the lock screen is unseen, and cannot be clicked, focused or read out, whatever is open
+ * (dialogs, toasts and menus sit in the body too).
+ */
+body[data-locked] > :not([data-lock-screen]),
+body[data-locked] > :not([data-lock-screen]) * {
+  visibility: hidden !important;
+}
+@keyframes pin-shake {
+  20%,
+  60% {
+    transform: translateX(-8px);
+  }
+  40%,
+  80% {
+    transform: translateX(8px);
+  }
+}
+.pin-shake {
+  animation: pin-shake 350ms ease-in-out;
+}
+
+/* A tick: seven small rays around it, once. */
+@keyframes tick-burst {
+  from {
+    opacity: 1;
+    transform: scale(0.55);
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.25);
+  }
+}
+.tick-burst {
+  opacity: 0;
+  animation: tick-burst 500ms ease-out;
+}
+
+/* Changing screens: the new one fades in and its content settles. Opacity only on the frame, so fixed bars stay put. */
+@keyframes page-in {
+  from {
+    opacity: 0;
+  }
+}
+.page-in {
+  animation: page-in 180ms ease-out;
+}
+.page-in main {
+  animation: art-rise 260ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+@keyframes focus-breath {
+  50% {
+    transform: scale(0.92);
+    opacity: 0.8;
+  }
+}
+.focus-breath {
+  animation: focus-breath 7s ease-in-out infinite;
+}
+
+/* The sky of the Today header. */
+@keyframes sky-turn {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes sky-drift {
+  50% {
+    transform: translateX(18px);
+  }
+}
+@keyframes sky-fall {
+  from {
+    transform: translateY(-180px);
+  }
+  to {
+    transform: translateY(300px);
+  }
+}
+.sky-turn {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: sky-turn 90s linear infinite;
+}
+.sky-drift {
+  animation: sky-drift 26s ease-in-out infinite;
+}
+.sky-fall {
+  animation: sky-fall 1s linear infinite;
+}
+.art-hop {
+  transform-box: fill-box;
+  transform-origin: center bottom;
+  animation: art-hop 4s ease-in-out infinite;
+}
+.art-rise {
+  animation: art-rise 450ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.art-wave {
+  transform-box: fill-box;
+  transform-origin: left center;
+  animation: art-wave 3s ease-in-out infinite;
+}
+.art-twinkle {
+  animation: art-twinkle 3.5s ease-in-out infinite;
+}
+.art-flicker {
+  animation: art-flicker 1.6s ease-in-out infinite;
+}
+.ring-fill {
+  animation: ring-fill 800ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
   *::after {
     animation-duration: 0.01ms !important;
+    animation-delay: 0ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;

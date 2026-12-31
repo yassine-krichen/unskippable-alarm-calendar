@@ -99,9 +99,34 @@ class EngineRuntime(
 
     fun done(occurrenceId: String): Boolean = mutate { core.done(occurrenceId, it) }
     fun snooze(occurrenceId: String): Boolean = mutate { core.snooze(occurrenceId, it) }
+    fun skip(occurrenceId: String, reason: String, note: String?): Boolean = mutate { core.skip(occurrenceId, reason, note, it) }
     fun later(occurrenceId: String, minutes: Int): Boolean = mutate { core.later(occurrenceId, minutes, it) }
     fun cantNow(occurrenceId: String, shown: String): Boolean = mutate { core.cantNow(occurrenceId, shown, it) }
     fun windowClosed(occurrenceId: String): Boolean = mutate { core.windowClosed(occurrenceId, it) }
+    fun doneMinimum(occurrenceId: String): Boolean = mutate { core.doneMinimum(occurrenceId, it) }
+    fun deciding(occurrenceId: String, open: Boolean): Boolean = mutate { core.deciding(occurrenceId, open, it) }
+
+    fun startFocus(minutes: Int?): Boolean = mutate { core.startFocus(minutes, it) }
+    fun stopFocus(): Boolean = mutate { core.stopFocus(it) }
+    fun answerWaitingDone(occurrenceId: String): Boolean = mutate { core.answerWaitingDone(occurrenceId, it) }
+    fun answerWaitingSkip(occurrenceId: String): Boolean = mutate { core.answerWaitingSkip(occurrenceId, it) }
+    fun answerWaitingMove(occurrenceId: String, minutes: Int): Boolean = mutate { core.answerWaitingMove(occurrenceId, minutes, it) }
+
+    /** What the app shows about focus mode. Copies, so the caller never holds the engine's own lists. */
+    class FocusView(val startedAtMs: Long, val endsAtMs: Long, val openEnded: Boolean, val held: List<WaitingItem>)
+
+    fun focus(): FocusView? = synchronized(lock) {
+        core.state.focus?.let { FocusView(it.startedAtMs, it.endsAtMs, it.openEnded, ArrayList(it.held)) }
+    }
+
+    fun waiting(): List<WaitingItem> = synchronized(lock) { ArrayList(core.state.waiting) }
+
+    /** The waiting items to announce now; each is handed out once. */
+    fun takeUnannounced(): List<WaitingItem> = synchronized(lock) {
+        val fresh = core.takeUnannounced()
+        if (fresh.isNotEmpty()) writeState()
+        fresh
+    }
 
     private fun mutate(action: (now: Long) -> Boolean): Boolean = synchronized(lock) {
         val changed = action(clock())
@@ -142,6 +167,8 @@ class EngineRuntime(
         core.state.pendingCompletions.clear()
         core.state.knownCompletions.clear()
         core.state.lastHorizonNoticeAtMs = 0L
+        core.state.focus = null
+        core.state.waiting.clear()
         storage.clear()
     }
 
@@ -159,6 +186,8 @@ class EngineRuntime(
                 append(" wakeAt=").append(o.wakeAtMs?.let(Instants::format) ?: "-")
                 append(" windowEnd=").append(o.windowEndMs?.let(Instants::format) ?: "-").append(" lastCall=").append(o.lastCall).append('\n')
             }
+            append("focus=").append(state.focus?.let { "until ${Instants.format(it.endsAtMs)}, held ${it.held.size}" } ?: "none").append('\n')
+            append("waiting=").append(state.waiting.size).append('\n')
             append("pendingCompletions=").append(state.pendingCompletions.size).append('\n')
             append("knownCompletions=").append(state.knownCompletions.size).append('\n')
             s?.occurrences?.filter { it.atMs >= now - 3_600_000L }?.take(5)?.forEach {

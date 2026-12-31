@@ -1,29 +1,23 @@
 import type { Settings } from '@alarm-calendar/core';
 import {
-  AlarmClockIcon,
-  ChartNoAxesColumnIcon,
   ChevronLeftIcon,
   ChevronRightIcon,
   EyeIcon,
   EyeOffIcon,
-  GraduationCapIcon,
   PlusIcon,
-  SettingsIcon,
 } from 'lucide-react';
-import { useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router';
+import { useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router';
 
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Toggle } from '@/components/ui/toggle';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
-import { NewAlarmFab } from '@/features/app-shell/new-alarm-fab';
+import { AddFab } from '@/features/app-shell/add-fab';
 import { EventSheet } from '@/features/events/event-sheet';
 import { loadEvents, useEventsStore } from '@/features/events/events-store';
 import { useEventSheet } from '@/features/events/use-event-sheet';
-import { useOpenQadaCount } from '@/features/habits/use-prayer-log';
 import { ModeChip } from '@/features/modes/mode-chip';
 import { ModeDialog } from '@/features/modes/mode-dialog';
 import { PassChip } from '@/features/passes/pass-chip';
@@ -31,10 +25,12 @@ import { PermissionChip } from '@/features/permissions/permission-chip';
 import { PassDialog } from '@/features/passes/pass-dialog';
 import { useSettingsStore } from '@/features/settings/settings-store';
 import { UpdateBanner } from '@/features/updates/update-banner';
-import { useUpdateStore } from '@/features/updates/update-store';
 import { ignoreAfterSwipe, useHorizontalSwipe } from '@/hooks/use-horizontal-swipe';
 import { useIsPhoneLayout } from '@/hooks/use-media-query';
 import { zonedDate } from '@/lib/zoned-time';
+
+import { WeatherCard } from '@/features/weather/weather-card';
+import { useForecast } from '@/features/weather/weather-store';
 
 import { AgendaView } from './agenda-view';
 import { CalendarGrid } from './calendar-grid';
@@ -48,6 +44,7 @@ import {
   viewTitle,
   type CalendarView,
 } from './calendar-range';
+import { MonthGrid } from './month-grid';
 import { useCalendarData } from './use-calendar-data';
 
 const VIEW_LABELS: Record<CalendarView, string> = {
@@ -76,18 +73,17 @@ export function CalendarPage() {
 }
 
 function CalendarScreen({ settings }: { settings: Settings }) {
-  const navigate = useNavigate();
   const phone = useIsPhoneLayout();
   const [searchParams, setSearchParams] = useSearchParams();
   const events = useEventsStore((state) => state.events);
   const eventsStatus = useEventsStore((state) => state.status);
-  const openQada = useOpenQadaCount();
-  const updateAvailable = useUpdateStore((state) => state.latest !== null);
 
   const [passDialogOpen, setPassDialogOpen] = useState(false);
   const [modeDialogOpen, setModeDialogOpen] = useState(false);
   const [anchorOverride, setAnchorOverride] = useState<string | null>(null);
   const sheet = useEventSheet(settings);
+  const [pickedDay, setPickedDay] = useState<string | null>(null);
+  const { forecast } = useForecast(settings);
 
   const tz = settings.timezone;
   const weekStartsOn = settings.week_starts_on;
@@ -98,6 +94,19 @@ function CalendarScreen({ settings }: { settings: Settings }) {
   const view = resolveCalendarView(searchParams.get('view'), phone);
   const data = useCalendarData(view, anchor, settings);
   const { allOccurrences, occurrences, skipped, holidays, holidayEvents, modeDays } = data;
+
+  // `?new` comes from quick add's "More options": the full form, on the calendar behind it.
+  const wantsNew = searchParams.has('new');
+  const { openCreate } = sheet;
+  useEffect(() => {
+    if (!wantsNew) return;
+    openCreate();
+    setSearchParams((current) => {
+      current.delete('new');
+      return current;
+    }, { replace: true });
+    // openCreate and setSearchParams are new on every render; the address is what this waits for.
+  }, [wantsNew]);
 
   const swipe = useHorizontalSwipe((direction) =>
     setAnchorOverride(shiftAnchor(view, anchor, direction === 'next' ? 1 : -1))
@@ -111,14 +120,54 @@ function CalendarScreen({ settings }: { settings: Settings }) {
     sheet.openEdit(eventId, key === undefined ? null : (allOccurrences.find((item) => item.key === key) ?? null));
   }
 
-  function openDay(day: string): void {
-    setAnchorOverride(day);
-    changeView('day');
-  }
-
   const loading = eventsStatus === 'idle' || eventsStatus === 'loading';
   const offeredViews = phone ? PHONE_VIEWS : DESKTOP_VIEWS;
-  const phoneGridView = view === 'agenda' || view === 'week' ? 'day' : view;
+  const phoneGridView = view === 'three-day' ? view : 'day';
+
+  // The day listed under the month: the tapped one while it is in the month shown, else today, else the 1st.
+  const month = anchor.slice(0, 7);
+  const selectedDay =
+    pickedDay !== null && pickedDay.startsWith(month)
+      ? pickedDay
+      : todayInZone.startsWith(month)
+        ? todayInZone
+        : `${month}-01`;
+
+  const monthView = (
+    <div className="flex flex-col gap-2 px-1 pb-24">
+      <MonthGrid
+        anchor={anchor}
+        weekStartsOn={weekStartsOn}
+        today={todayInZone}
+        selected={selectedDay}
+        occurrences={occurrences}
+        cheatDays={data.cheatDaySet}
+        modeDays={modeDays}
+        stretchDays={data.stretchDays}
+        holidayDays={data.holidayDays}
+        tasksByDay={data.tasksByDay}
+        skies={new Map((forecast?.days ?? []).map((item) => [item.day, item.sky]))}
+        onSelect={setPickedDay}
+      />
+      <WeatherCard settings={settings} day={selectedDay} className="mx-1" />
+      <AgendaView
+        start={selectedDay}
+        days={1}
+        today={todayInZone}
+        tz={tz}
+        events={events}
+        occurrences={occurrences.filter((item) => item.day === selectedDay)}
+        hiddenCount={0}
+        cheatDays={data.cheatDaySet}
+        modeDays={modeDays}
+        holidayDays={data.holidayDays}
+        stretchDays={data.stretchDays}
+        tasksByDay={data.tasksByDay}
+        onEdit={openAlarm}
+        onCreate={() => sheet.openCreate({ date: selectedDay, time: '09:00' })}
+      />
+    </div>
+  );
 
   const periodButtons = (
     <>
@@ -174,6 +223,7 @@ function CalendarScreen({ settings }: { settings: Settings }) {
     cheatDays: data.cheatDaySet,
     modeDays,
     holidayEvents,
+    taskEvents: data.taskEvents,
     stretchDays: holidays.stretches,
     // FullCalendar reports the tap that ends a swipe as a dateClick / eventClick (not a click), so each is guarded.
     onCreate: ignoreAfterSwipe(swipe.tracker, sheet.openCreate),
@@ -204,43 +254,13 @@ function CalendarScreen({ settings }: { settings: Settings }) {
         </div>
       ) : (
         <header className="flex shrink-0 items-center gap-2 border-b px-4 py-2 pt-[max(0.5rem,env(safe-area-inset-top))] sm:px-6">
-          <AlarmClockIcon className="size-5" aria-hidden="true" />
-          <span className="hidden text-sm font-semibold tracking-tight sm:inline">Alarm Calendar</span>
+          <span className="text-lg font-semibold tracking-tight">Calendar</span>
           <div className="ml-auto flex items-start gap-2">
             <ModeChip onOpen={() => setModeDialogOpen(true)} />
             <PassChip onOpen={() => setPassDialogOpen(true)} />
             <Button className="hidden sm:inline-flex" onClick={() => sheet.openCreate()}>
               <PlusIcon data-icon="inline-start" />
               New alarm
-            </Button>
-            <Button variant="ghost" size="icon" aria-label="Exams" onClick={() => navigate('/exams')}>
-              <GraduationCapIcon />
-            </Button>
-            <Button
-              variant="ghost"
-              size="icon"
-              className="relative"
-              aria-label={openQada ? `Habits and ranks, ${openQada} prayers to make up` : 'Habits and ranks'}
-              onClick={() => navigate('/stats')}
-            >
-              <ChartNoAxesColumnIcon />
-              {openQada ? (
-                <Badge variant="secondary" aria-hidden="true" className="absolute -top-1 -right-1 h-4 min-w-4 px-1 text-[10px]">
-                  {openQada}
-                </Badge>
-              ) : null}
-            </Button>
-            <Button
-              variant="ghost"
-              size="icon"
-              className="relative"
-              aria-label={updateAvailable ? 'Settings, an update is available' : 'Settings'}
-              onClick={() => navigate('/settings')}
-            >
-              <SettingsIcon />
-              {updateAvailable ? (
-                <span aria-hidden="true" className="absolute top-1 right-1 size-2 rounded-full bg-primary" />
-              ) : null}
             </Button>
           </div>
         </header>
@@ -288,29 +308,29 @@ function CalendarScreen({ settings }: { settings: Settings }) {
         </div>
       ) : loading ? (
         <CalendarSkeleton />
+      ) : phone && view === 'month' ? (
+        <div className="swipe-x min-h-0 flex-1 touch-pan-y overflow-y-auto" {...swipe.handlers}>
+          {monthView}
+        </div>
       ) : phone ? (
         // One grid for every phone view, remounted per view so FullCalendar starts on the right one. touch-pan-y
         // (and the rule in index.css for its inner scroller) keeps the vertical scroll native and leaves sideways
         // movement to the swipe hook.
-        <div className="swipe-x min-h-0 flex-1 touch-pan-y px-1 pb-1" {...swipe.handlers}>
-          <CalendarGrid
-            key={phoneGridView}
-            view={phoneGridView}
-            compact
-            onPickDay={ignoreAfterSwipe(swipe.tracker, openDay)}
-            {...gridProps}
-          />
+        <div className="swipe-x flex min-h-0 flex-1 touch-pan-y flex-col gap-1 px-1 pb-1" {...swipe.handlers}>
+          {view === 'day' ? <WeatherCard settings={settings} day={anchor} className="mx-1 shrink-0" /> : null}
+          <CalendarGrid key={phoneGridView} view={phoneGridView} {...gridProps} />
         </div>
       ) : (
         <>
           <TabsContent value="week" className="min-h-0 flex-1 px-2 pb-2 sm:px-4">
             <CalendarGrid view="week" {...gridProps} />
           </TabsContent>
-          <TabsContent value="month" className="min-h-0 flex-1 px-2 pb-2 sm:px-4">
-            <CalendarGrid view="month" {...gridProps} />
+          <TabsContent value="month" className="min-h-0 flex-1 overflow-y-auto px-2 pb-2 sm:px-4">
+            <div className="mx-auto max-w-3xl">{monthView}</div>
           </TabsContent>
           <TabsContent value="agenda" className="min-h-0 flex-1 overflow-y-auto">
             <AgendaView
+              forecast={forecast?.days}
               start={anchor}
               days={AGENDA_DAYS}
               today={todayInZone}
@@ -322,6 +342,7 @@ function CalendarScreen({ settings }: { settings: Settings }) {
               modeDays={modeDays}
               holidayDays={data.holidayDays}
               stretchDays={data.stretchDays}
+              tasksByDay={data.tasksByDay}
               onEdit={openAlarm}
               onCreate={() => sheet.openCreate()}
             />
@@ -329,7 +350,7 @@ function CalendarScreen({ settings }: { settings: Settings }) {
         </>
       )}
 
-      {phone ? <NewAlarmFab onClick={() => sheet.openCreate()} /> : null}
+      {phone ? <AddFab label="New alarm" onClick={() => sheet.openCreate()} /> : null}
 
       <EventSheet target={sheet.target} settings={settings} onClose={sheet.close} />
       <PassDialog open={passDialogOpen} onOpenChange={setPassDialogOpen} />

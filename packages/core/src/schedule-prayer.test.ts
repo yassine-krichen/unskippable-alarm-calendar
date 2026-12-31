@@ -219,6 +219,7 @@ describe('expandSchedule with prayers', () => {
     const result = expand([...ALL_PRAYER_EVENTS, normalEvent()], { settings: { ...SETTINGS, pre_prayer_minutes: 0 } });
     for (const prayer of PRAYER_NAMES) expect(occurrencesOf(result, 'pre_prayer', prayer)).toEqual([]);
     expect(result.eventInfo[normalEvent().id]).toEqual({
+      level: 'normal',
       title: 'Take medication',
       notes: null,
       maxSnoozes: 3,

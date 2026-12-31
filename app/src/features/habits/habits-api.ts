@@ -1,11 +1,12 @@
 import { HABIT_WINDOW_DAYS } from '@alarm-calendar/core';
-import type { HabitCompletion } from '@alarm-calendar/core';
+import type { ReviewCompletion } from '@alarm-calendar/core';
 
+import { completionColumns } from '@/features/completions/completions-api';
 import { fail, ok, type Result } from '@/lib/result';
 import { supabase } from '@/lib/supabase';
 
 /** What scoring reads of a completion, plus the id a realtime DELETE identifies it by. */
-export interface HabitCompletionRow extends HabitCompletion {
+export interface HabitCompletionRow extends ReviewCompletion {
   id: string;
 }
 
@@ -14,9 +15,6 @@ export interface LongWindowHabit {
   id: string;
   windowDays: number;
 }
-
-// done_at tells a prayer's timing apart (on time, late, made up); see prayerTimingOf in core.
-const HABIT_COMPLETION_COLUMNS = 'id, event_id, occurrence_at, status, snoozes_used, done_at';
 
 const MS_PER_DAY = 86_400_000;
 /** The bulk fetch: 28 days plus one so an occurrence at the window edge is never cut by clock skew. */
@@ -29,7 +27,7 @@ const MAX_PAGES = 5;
 
 interface PageResponse {
   data: HabitCompletionRow[] | null;
-  error: { message: string } | null;
+  error: { message: string; code?: string } | null;
 }
 
 /**
@@ -57,14 +55,16 @@ async function readPages(read: (from: number, to: number) => PromiseLike<PageRes
 export function fetchHabitCompletions(now: Date = new Date()): Promise<Result<HabitCompletionRow[]>> {
   const since = new Date(now.getTime() - HABIT_LOAD_WINDOW_MS).toISOString();
   return readPages((from, to) =>
-    supabase
-      .from('completions')
-      .select(HABIT_COMPLETION_COLUMNS)
-      .gte('occurrence_at', since)
-      .order('occurrence_at', { ascending: false })
-      .order('id', { ascending: true })
-      .range(from, to)
-      .overrideTypes<HabitCompletionRow[], { merge: false }>()
+    completionColumns.run((columns) =>
+      supabase
+        .from('completions')
+        .select(columns)
+        .gte('occurrence_at', since)
+        .order('occurrence_at', { ascending: false })
+        .order('id', { ascending: true })
+        .range(from, to)
+        .overrideTypes<HabitCompletionRow[], { merge: false }>()
+    )
   );
 }
 
@@ -83,15 +83,17 @@ export async function fetchExtendedHabitCompletions(
   const before = new Date(now.getTime() - HABIT_LOAD_WINDOW_MS).toISOString();
   const ids = habits.map((habit) => habit.id);
   return readPages((from, to) =>
-    supabase
-      .from('completions')
-      .select(HABIT_COMPLETION_COLUMNS)
-      .in('event_id', ids)
-      .gte('occurrence_at', since)
-      .lt('occurrence_at', before)
-      .order('occurrence_at', { ascending: false })
-      .order('id', { ascending: true })
-      .range(from, to)
-      .overrideTypes<HabitCompletionRow[], { merge: false }>()
+    completionColumns.run((columns) =>
+      supabase
+        .from('completions')
+        .select(columns)
+        .in('event_id', ids)
+        .gte('occurrence_at', since)
+        .lt('occurrence_at', before)
+        .order('occurrence_at', { ascending: false })
+        .order('id', { ascending: true })
+        .range(from, to)
+        .overrideTypes<HabitCompletionRow[], { merge: false }>()
+    )
   );
 }

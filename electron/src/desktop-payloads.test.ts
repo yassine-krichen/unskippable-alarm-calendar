@@ -246,6 +246,24 @@ describe('parseSchedulePayload, precomputed schedule (version 2)', () => {
     }
   });
 
+  it('reads the level fields, and falls back to an insisting alarm instead of losing one it cannot read', () => {
+    const payload = precomputed();
+    const [info] = Object.values(payload.eventInfo);
+    const read = (over: Record<string, unknown>) => {
+      const parsed = parseSchedulePayload({ ...payload, eventInfo: { [EVENT]: { ...info, ...over } } });
+      return parsed.ok && parsed.version === 2 ? parsed.value.eventInfo[EVENT] : undefined;
+    };
+    expect(read({ level: 'soft', skippable: true, minVersion: '10 minutes' })).toMatchObject({
+      level: 'soft',
+      skippable: true,
+      minVersion: '10 minutes',
+    });
+    const odd = read({ level: 'loud', skippable: 'yes', minVersion: 7 });
+    expect(odd).toMatchObject({ title: 'Take medication' });
+    expect(odd?.level).toBeUndefined();
+    expect(odd?.skippable).toBeUndefined();
+  });
+
   it('strips unknown fields from occurrences and event info', () => {
     const payload = precomputed();
     const [first] = payload.occurrences;

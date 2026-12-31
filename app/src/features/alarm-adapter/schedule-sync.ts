@@ -4,6 +4,7 @@ import type {
   CompletionRow,
   EventRow,
   ExamRow,
+  MissRow,
   ModeActivationRow,
   ModeConfig,
   ModeRow,
@@ -15,11 +16,13 @@ import type {
 import { useCompletionsStore } from '@/features/completions/completions-store';
 import { useEventsStore } from '@/features/events/events-store';
 import { useExamsStore } from '@/features/exams/exams-store';
+import { useMissesStore } from '@/features/misses/misses-store';
 import { useModesStore } from '@/features/modes/modes-store';
 import { usePassesStore } from '@/features/passes/passes-store';
 import { subscribeAppResume } from '@/lib/app-resume';
 import { reportScheduleProblem } from './schedule-problem';
-import { getPrayerSoundId, getSoundId, subscribeSoundId } from '@/features/settings/sound-preference';
+import { getHideDetails, subscribeHideDetails } from '@/features/lock/lock-store';
+import { getNormalSoundId, getPrayerSoundId, getSoundId, subscribeSoundId } from '@/features/settings/sound-preference';
 import { useSettingsStore } from '@/features/settings/settings-store';
 
 const PUSH_DEBOUNCE_MS = 300;
@@ -35,14 +38,20 @@ interface ScheduleInputs {
   cheatDays: string[];
   settings: Settings;
   completions: CompletionRow[];
+  /** "Didn't do it" records: like a completion, they stop that occurrence from ringing. */
+  misses: MissRow[];
   /** The modes and what Exam mode's window is derived from: replaced as a whole by their stores. */
   modes: ModeRow[];
   rules: ModeRuleRow[];
   activations: ModeActivationRow[];
   exams: ExamRow[];
+  /** The sound of hard alarms on this device. */
   sound: string;
+  normalSound: string;
   /** The prayer alarms' own sound on this device, or null when they use `sound`. */
   prayerSound: string | null;
+  /** This device's alarms say "Alarm" instead of the title and notes. */
+  hideDetails: boolean;
 }
 
 function modeConfigOf(inputs: ScheduleInputs): ModeConfig {
@@ -55,12 +64,15 @@ function sameInputs(a: ScheduleInputs, b: ScheduleInputs): boolean {
     a.cheatDays === b.cheatDays &&
     a.settings === b.settings &&
     a.completions === b.completions &&
+    a.misses === b.misses &&
     a.modes === b.modes &&
     a.rules === b.rules &&
     a.activations === b.activations &&
     a.exams === b.exams &&
     a.sound === b.sound &&
-    a.prayerSound === b.prayerSound
+    a.normalSound === b.normalSound &&
+    a.prayerSound === b.prayerSound &&
+    a.hideDetails === b.hideDetails
   );
 }
 
@@ -115,12 +127,15 @@ export function startScheduleSync({
       cheatDays: usePassesStore.getState().cheatDays,
       settings,
       completions: useCompletionsStore.getState().completions,
+      misses: useMissesStore.getState().misses,
       modes: useModesStore.getState().modes,
       rules: useModesStore.getState().rules,
       activations: useModesStore.getState().activations,
       exams: useExamsStore.getState().exams,
       sound: getSoundId(),
+      normalSound: getNormalSoundId(),
       prayerSound: getPrayerSoundId(),
+      hideDetails: getHideDetails(),
     };
   };
 
@@ -153,9 +168,11 @@ export function startScheduleSync({
         settings: {
           ...inputs.settings,
           sound: inputs.sound,
+          levelSounds: { normal: inputs.normalSound },
           ...(inputs.prayerSound === null ? {} : { prayerSound: inputs.prayerSound }),
+          ...(inputs.hideDetails ? { hideDetails: true } : {}),
         },
-        completions: inputs.completions,
+        completions: inputs.misses.length === 0 ? inputs.completions : [...inputs.completions, ...inputs.misses],
         // No modes at all: no `modes` key, so the payload is what it was before modes existed.
         ...(inputs.modes.length === 0 ? {} : { modes: modeConfigOf(inputs) }),
         now: at,
@@ -195,6 +212,9 @@ export function startScheduleSync({
     useCompletionsStore.subscribe((state, previous) => {
       if (state.completions !== previous.completions) pushSoon();
     }),
+    useMissesStore.subscribe((state, previous) => {
+      if (state.misses !== previous.misses) pushSoon();
+    }),
     useModesStore.subscribe((state, previous) => {
       if (state.modes !== previous.modes || state.rules !== previous.rules || state.activations !== previous.activations) {
         pushSoon();
@@ -205,6 +225,7 @@ export function startScheduleSync({
       if (state.exams !== previous.exams) pushSoon();
     }),
     subscribeSoundId(pushSoon),
+    subscribeHideDetails(pushSoon),
   ];
 
   // A window coming to the front is when a long-hidden app is most likely to be stale.

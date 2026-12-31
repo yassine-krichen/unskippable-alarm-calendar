@@ -81,7 +81,7 @@ describe('expandSchedule records', () => {
       { settings: { ...SETTINGS, sound: 'chime' } }
     );
     expect(eventInfo).toEqual({
-      [A]: { title: 'Meds', notes: 'with water', maxSnoozes: 2, snoozeMinutes: 7, soundId: 'chime' },
+      [A]: { level: 'normal', title: 'Meds', notes: 'with water', maxSnoozes: 2, snoozeMinutes: 7, soundId: 'chime' },
     });
   });
 

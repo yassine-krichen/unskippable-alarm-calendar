@@ -10,6 +10,9 @@ import com.getcapacitor.PluginCall
 import com.getcapacitor.PluginMethod
 import com.getcapacitor.annotation.CapacitorPlugin
 import com.yassine.alarmcalendar.engine.EngineRuntime
+import com.yassine.alarmcalendar.engine.Instants
+import com.yassine.alarmcalendar.engine.WaitingItem
+import com.yassine.alarmcalendar.widget.WeatherWidget
 
 /**
  * The native side of the app's AlarmAdapter (spec section 2): the app pushes the precomputed schedule, the engine
@@ -50,7 +53,9 @@ class AlarmEnginePlugin : Plugin() {
                 JSObject()
                     .put("id", c.id).put("user_id", c.userId).put("event_id", c.eventId)
                     .put("occurrence_at", c.occurrenceAt).put("status", c.status)
-                    .put("snoozes_used", c.snoozesUsed).put("done_at", c.doneAt),
+                    .put("snoozes_used", c.snoozesUsed).put("done_at", c.doneAt)
+                    .apply { if (c.reason != null) put("reason", c.reason).put("note", c.note ?: org.json.JSONObject.NULL) }
+                    .apply { if (c.percent != null) put("percent", c.percent) },
             )
         }
         call.resolve(JSObject().put("completions", rows))
@@ -70,6 +75,70 @@ class AlarmEnginePlugin : Plugin() {
         val ids = JSArray()
         for (id in AlarmHost.runtime(context).pendingDoneOccurrenceIds()) ids.put(id)
         call.resolve(JSObject().put("ids", ids))
+    }
+
+    /** Focus mode and the waiting list, in the shape of core's FocusStatus. */
+    @PluginMethod
+    fun getFocusStatus(call: PluginCall) {
+        val runtime = AlarmHost.runtime(context)
+        val focus = runtime.focus()
+        val session = focus?.let {
+            JSObject().put("startedAt", Instants.format(it.startedAtMs)).put("endsAt", Instants.format(it.endsAtMs)).put("openEnded", it.openEnded)
+        }
+        call.resolve(
+            JSObject()
+                .put("session", session ?: org.json.JSONObject.NULL)
+                .put("held", waitingJson(focus?.held.orEmpty()))
+                .put("waiting", waitingJson(runtime.waiting())),
+        )
+    }
+
+    private fun waitingJson(items: List<WaitingItem>): JSArray {
+        val array = JSArray()
+        for (item in items) {
+            array.put(
+                JSObject()
+                    .put("eventId", item.eventId).put("occurrenceAt", item.occurrenceAt)
+                    .put("title", item.title).put("notes", item.notes ?: org.json.JSONObject.NULL)
+                    .put("level", item.level).put("skippable", item.skippable).put("source", item.source)
+                    .apply { if (item.kind != null) put("kind", item.kind) },
+            )
+        }
+        return array
+    }
+
+    /** `{ minutes }`; without it the session runs until it is stopped (12 hours at most). */
+    @PluginMethod
+    fun startFocus(call: PluginCall) {
+        if (AlarmController.startFocus(context, call.getInt("minutes"))) call.resolve() else call.reject("invalid focus length")
+    }
+
+    @PluginMethod
+    fun stopFocus(call: PluginCall) {
+        AlarmController.stopFocus(context)
+        call.resolve()
+    }
+
+    /** `{ occurrenceId, kind: done | skip | move, minutes? }`. */
+    @PluginMethod
+    fun answerWaiting(call: PluginCall) {
+        val occurrenceId = call.getString("occurrenceId") ?: return call.reject("occurrenceId is required")
+        val kind = call.getString("kind") ?: return call.reject("kind is required")
+        call.resolve(JSObject().put("answered", AlarmController.answerWaiting(context, occurrenceId, kind, call.getInt("minutes") ?: 0)))
+    }
+
+    /** The alarm just answered whose checklist the app should open, once (`{ eventId }`, null when none). */
+    @PluginMethod
+    fun takeChecklistRequest(call: PluginCall) {
+        call.resolve(JSObject().put("eventId", ChecklistRequest.take(context) ?: org.json.JSONObject.NULL))
+    }
+
+    /** The per-day lines of the home screen weather widget (`{ days }`). */
+    @PluginMethod
+    fun setWeatherWidget(call: PluginCall) {
+        val days = call.getArray("days") ?: return call.reject("days is required")
+        WeatherWidget.store(context.applicationContext, days)
+        call.resolve()
     }
 
     @PluginMethod

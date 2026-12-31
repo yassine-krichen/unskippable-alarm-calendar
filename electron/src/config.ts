@@ -1,6 +1,6 @@
 import { join, resolve } from 'node:path';
 
-/** Passed by the login item so an autostarted app sits in the tray instead of opening a window. */
+/** Starts the app in the tray with no window. The login item does not pass it: the calendar opens at sign-in. */
 export const START_HIDDEN_ARG = '--hidden';
 
 export interface AppConfig {
@@ -18,7 +18,7 @@ export interface AppConfig {
   appUrl: string | null;
   /** Serve another app build from this folder (ALARM_APP_DIST); never honoured in packaged builds. */
   appDist: string | null;
-  /** Start with every window hidden in the tray (the login item passes --hidden). */
+  /** Start with every window hidden in the tray (--hidden). */
   startHidden: boolean;
 }
 

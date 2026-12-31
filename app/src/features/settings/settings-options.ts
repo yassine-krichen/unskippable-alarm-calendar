@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { weekdayName } from '@/lib/zoned-time';
+import { isRealDate, weekdayName } from '@/lib/zoned-time';
 
 import { holidayFormSchema } from './holiday-settings';
 import { prayerFormSchema } from './prayer-settings';
@@ -69,6 +69,8 @@ export const settingsFormSchema = z.object({
   weekStartsOn: z.number().int().min(0).max(6),
   refireSeconds: z.number().int().min(1, 'Must be at least 1 second.'),
   graceMinutes: z.number().int().min(0, 'Can not be negative.'),
+  /** 'yyyy-MM-dd', '' to count everything. */
+  statsStart: z.union([z.literal(''), z.string().refine(isRealDate, 'Pick a real date.')]),
   // The Prayer times section edits its own fields in the same form, saved with the same button.
   ...prayerFormSchema.shape,
   // The Holidays section does the same.

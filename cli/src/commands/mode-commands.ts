@@ -20,7 +20,7 @@ import { parseWhen } from './read-commands';
 import { findEventRef, isUserAlarm, journalJson, journalled, openWorld, undoHint } from './support';
 
 /** Finds a mode by key, name or id; a missing built-in is created first (the app does the same on load). */
-async function resolveMode(store: Store, ref: string): Promise<ModeRow> {
+export async function resolveMode(store: Store, ref: string): Promise<ModeRow> {
   let modes = await store.listModes();
   let mode = findMode(modes, ref);
   if (mode === undefined && isBuiltinKey(ref)) {

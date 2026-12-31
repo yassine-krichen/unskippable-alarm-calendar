@@ -8,7 +8,7 @@ vi.mock('@/lib/supabase', async () => {
   return { supabase: fakeClient };
 });
 
-import { resetGroupIdColumnProbe } from '@/features/events/events-api';
+import { resetEventColumns } from '@/features/events/events-api';
 import { useEventsStore } from '@/features/events/events-store';
 
 import { addExam, editExam, removeExam } from './exam-actions';
@@ -87,7 +87,7 @@ const resolved = (response: FakeResponse): Promise<FakeResponse> => Promise.reso
 
 beforeEach(() => {
   fake.reset();
-  resetGroupIdColumnProbe();
+  resetEventColumns();
   resetExams();
   useEventsStore.setState({ events: [], status: 'ready', error: null });
 });

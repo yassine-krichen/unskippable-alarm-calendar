@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router';
 
 import { useOpenQadaCount } from '@/features/habits/use-prayer-log';
+import { useLateTaskCount } from '@/features/tasks/use-late-task-count';
 import { useUpdateStore } from '@/features/updates/update-store';
 import { hapticSelection } from '@/lib/haptics';
 import { cn } from '@/lib/utils';
@@ -27,7 +28,7 @@ function useTextFieldFocused(): boolean {
 }
 
 /**
- * The phone layout's navigation: Today, Calendar, Habits and More, in thumb reach. A tap replaces the history
+ * The phone layout's navigation: Today, Calendar, Tasks, Habits and More, in thumb reach. A tap replaces the history
  * entry (tabs are siblings, not a stack), so the Android back button from any tab goes to Today, and from Today
  * leaves the app. It steps aside while a text field has focus, so the keyboard never sits on top of it.
  */
@@ -36,6 +37,7 @@ export function BottomTabBar({ onHeightChange }: { onHeightChange: (height: numb
   const nav = useRef<HTMLElement>(null);
   const active = tabOfPath(pathname);
   const openQada = useOpenQadaCount();
+  const lateTasks = useLateTaskCount();
   const updateAvailable = useUpdateStore((state) => state.latest !== null);
   const keyboardUp = useTextFieldFocused();
 
@@ -52,6 +54,7 @@ export function BottomTabBar({ onHeightChange }: { onHeightChange: (height: numb
 
   const badge = (id: TabId): { label: string | null; dot: boolean } => {
     if (id === 'habits' && openQada) return { label: String(openQada), dot: false };
+    if (id === 'tasks' && lateTasks > 0) return { label: String(lateTasks), dot: false };
     if (id === 'more' && updateAvailable) return { label: null, dot: true };
     return { label: null, dot: false };
   };
@@ -62,13 +65,15 @@ export function BottomTabBar({ onHeightChange }: { onHeightChange: (height: numb
       aria-label="Main"
       className="fixed inset-x-0 bottom-0 z-40 border-t bg-background pb-[env(safe-area-inset-bottom)]"
     >
-      <ul className="mx-auto grid min-h-14 max-w-xl grid-cols-4">
+      <ul className="mx-auto grid min-h-14 max-w-xl grid-cols-5">
         {TAB_ITEMS.map((tab) => {
           const selected = active === tab.id;
           const { label: badgeLabel, dot } = badge(tab.id);
           const extra =
             tab.id === 'habits' && badgeLabel !== null
               ? `, ${badgeLabel} prayers to make up`
+              : tab.id === 'tasks' && badgeLabel !== null
+                ? `, ${badgeLabel} late`
               : tab.id === 'more' && dot
                 ? ', an update is available'
                 : '';
@@ -86,7 +91,7 @@ export function BottomTabBar({ onHeightChange }: { onHeightChange: (height: numb
               >
                 <span
                   className={cn(
-                    'relative flex h-8 w-16 items-center justify-center rounded-full transition-colors group-focus-visible:ring-3 group-focus-visible:ring-ring/50 group-aria-[current=page]:bg-secondary'
+                    'relative flex h-8 w-14 items-center justify-center rounded-full transition-colors group-focus-visible:ring-3 group-focus-visible:ring-ring/50 group-aria-[current=page]:bg-secondary'
                   )}
                 >
                   <tab.icon className="size-5" aria-hidden="true" />

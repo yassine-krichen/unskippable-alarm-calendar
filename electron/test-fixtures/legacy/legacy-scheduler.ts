@@ -437,6 +437,9 @@ export class AlarmScheduler {
       snoozeLabel: ui.label,
       snoozeNotice: ui.notice,
       soundId: this.deps.cache.settings?.sound ?? null,
+      // Fields from after this scheduler: constants, so the frozen copy still satisfies the shared type.
+      soundFrom: state.occurrenceAt,
+      quietUntil: null,
     };
   }
 }

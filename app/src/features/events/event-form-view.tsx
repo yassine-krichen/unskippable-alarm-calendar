@@ -1,5 +1,5 @@
 import { zodResolver } from '@hookform/resolvers/zod';
-import type { EventRow, ExamRow, Settings } from '@alarm-calendar/core';
+import { alarmLevelOf, type EventRow, type ExamRow, type Settings } from '@alarm-calendar/core';
 import { InfoIcon, Trash2Icon } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Controller, useForm, useWatch } from 'react-hook-form';
@@ -7,6 +7,7 @@ import { toast } from 'sonner';
 
 import { DatePicker } from '@/components/date-picker';
 import { FormFooter, FormFooterActions } from '@/components/form-footer';
+import { LevelPicker } from '@/components/level-picker';
 import { NumberStepper } from '@/components/number-stepper';
 import { TimeInput } from '@/components/time-input';
 import {
@@ -33,10 +34,12 @@ import {
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
-import { Textarea } from '@/components/ui/textarea';
+import { ChecklistEditor } from '@/features/checklists/checklist-editor';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import type { Occurrence } from '@/features/calendar/calendar-events';
+import { GoalPicker } from '@/features/goals/goal-picker';
 import { EventRank } from '@/features/habits/event-rank';
+import { useHasColumn } from '@/lib/optional-columns';
 import { formatDay, weekdayName, weekdayShortName } from '@/lib/zoned-time';
 import { hapticSuccess, hapticWarning } from '@/lib/haptics';
 
@@ -127,6 +130,14 @@ export function EventFormView({ target, settings, onDone }: EventFormViewProps) 
   } as const;
   const repeating = isRepeating(repeatState);
   const weekly = usesWeekdays(repeatState);
+  const hasLevels = useHasColumn('events', 'alarm_level');
+  const hasMinVersion = useHasColumn('events', 'min_version');
+  const level = alarmLevelOf({
+    kind: editing?.kind,
+    exam_role: editing?.exam_role,
+    title: values.title ?? '',
+    alarm_level: values.alarmLevel ?? null,
+  });
   const snoozesAllowed = (values.maxSnoozes ?? 0) > 0;
 
   const firstDate = firstAlarmDate(form.getValues());
@@ -465,6 +476,51 @@ export function EventFormView({ target, settings, onDone }: EventFormViewProps) 
             ) : null}
           </FieldSet>
 
+          {hasLevels ? (
+            <>
+              <Controller
+                name="alarmLevel"
+                control={form.control}
+                render={({ field }) => <LevelPicker id="event-level" value={level} onChange={field.onChange} />}
+              />
+
+              {level === 'soft' ? null : (
+                <Controller
+                  name="skippable"
+                  control={form.control}
+                  render={({ field }) => (
+                    <Field orientation="horizontal">
+                      <div className="flex flex-1 flex-col gap-1">
+                        <FieldLabel htmlFor="event-skippable">Fine to skip</FieldLabel>
+                        <FieldDescription>Adds a Skip button: one tap, no reason, no effect on your score.</FieldDescription>
+                      </div>
+                      <Switch id="event-skippable" checked={field.value} onCheckedChange={field.onChange} />
+                    </Field>
+                  )}
+                />
+              )}
+            </>
+          ) : null}
+
+          {hasMinVersion && repeating ? (
+            <Controller
+              name="minVersion"
+              control={form.control}
+              render={({ field, fieldState }) => (
+                <Field data-invalid={fieldState.invalid}>
+                  <FieldLabel htmlFor="event-min-version">Smallest version that counts (optional)</FieldLabel>
+                  <Input {...field} id="event-min-version" autoComplete="off" placeholder="10 minutes" aria-invalid={fieldState.invalid} />
+                  <FieldDescription>For a bad day. The alarm offers it as a button, and it counts as half instead of a miss.</FieldDescription>
+                  {fieldState.invalid ? <FieldError errors={[fieldState.error]} /> : null}
+                </Field>
+              )}
+            />
+          ) : null}
+
+          {hasMinVersion ? (
+            <Controller name="goalId" control={form.control} render={({ field }) => <GoalPicker id="event-goal" value={field.value} onChange={field.onChange} />} />
+          ) : null}
+
           <Controller
             name="passable"
             control={form.control}
@@ -550,8 +606,7 @@ export function EventFormView({ target, settings, onDone }: EventFormViewProps) 
             control={form.control}
             render={({ field, fieldState }) => (
               <Field data-invalid={fieldState.invalid}>
-                <FieldLabel htmlFor="event-notes">Notes (optional)</FieldLabel>
-                <Textarea {...field} id="event-notes" rows={3} aria-invalid={fieldState.invalid} />
+                <ChecklistEditor value={field.value} onChange={field.onChange} notesId="event-notes" />
                 {fieldState.invalid ? <FieldError errors={[fieldState.error]} /> : null}
               </Field>
             )}

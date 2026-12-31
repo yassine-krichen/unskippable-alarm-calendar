@@ -1,9 +1,9 @@
-import { buildSchedulePayload } from '@alarm-calendar/core';
+import { NO_FOCUS, buildSchedulePayload } from '@alarm-calendar/core';
 import type { CompletionRow, DesktopApi, ScheduleDropped, SchedulePayload } from '@alarm-calendar/core';
 import { describe, expect, it, vi } from 'vitest';
 
 import { createAlarmAdapter } from './create-alarm-adapter';
-import { ElectronAlarmAdapter } from './electron-alarm-adapter';
+import { ElectronAlarmAdapter, type AlarmBridge } from './electron-alarm-adapter';
 import { NoopAlarmAdapter } from './noop-alarm-adapter';
 
 const SETTINGS = {
@@ -26,19 +26,27 @@ const PAYLOAD: SchedulePayload = buildSchedulePayload({
   now: new Date('2026-03-02T09:00:00.000Z'),
 });
 
+const FOCUS_BRIDGE = {
+  getFocusStatus: () => Promise.resolve(NO_FOCUS),
+  startFocus: () => Promise.resolve(),
+  stopFocus: () => Promise.resolve(),
+  answerWaiting: () => Promise.resolve(true),
+};
+
 function fakeBridge(
   drained: CompletionRow[] = [],
   dropped: ScheduleDropped = NOTHING_DROPPED,
   pendingDone: string[] = []
 ) {
   const received: SchedulePayload[] = [];
-  const bridge: Pick<DesktopApi, 'setSchedule' | 'drainCompletions' | 'getPendingDoneOccurrences'> = {
+  const bridge: AlarmBridge = {
     setSchedule: (payload) => {
       received.push(payload);
       return Promise.resolve({ dropped: dropped });
     },
     drainCompletions: () => Promise.resolve(drained),
     getPendingDoneOccurrences: () => Promise.resolve(pendingDone),
+    ...FOCUS_BRIDGE,
   };
   return { bridge, received };
 }
@@ -67,6 +75,7 @@ describe('ElectronAlarmAdapter', () => {
       setSchedule: () => Promise.reject(new Error('invalid schedule payload')),
       drainCompletions: () => Promise.resolve([]),
       getPendingDoneOccurrences: () => Promise.resolve([]),
+    ...FOCUS_BRIDGE,
     };
     await expect(new ElectronAlarmAdapter(bridge).setSchedule(PAYLOAD)).rejects.toThrow(
       'invalid schedule payload'

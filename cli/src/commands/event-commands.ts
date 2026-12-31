@@ -3,7 +3,6 @@ import type { EventRow } from '@alarm-calendar/core';
 import { booleanOption, numberOption, stringOption, type OptionSpec, type ParsedArgs } from '../args';
 import { CliError } from '../errors';
 import {
-  AGENT_KEY_PATTERN,
   changedColumns,
   describeEventRow,
   diffFriendly,
@@ -20,6 +19,8 @@ import type { EventPatch } from '../store/store';
 
 import { defineCommand } from './command';
 import {
+  assertKey,
+  assertNotTaskAlarm,
   eventView,
   findEventRef,
   isUserAlarm,
@@ -46,6 +47,9 @@ export const EVENT_FLAGS: readonly OptionSpec[] = [
   { name: 'max-snoozes', type: 'number', value: '0-10', description: 'Snoozes allowed.' },
   { name: 'snooze-minutes', type: 'number', value: '1-120', description: 'Snooze length.' },
   { name: 'passable', type: 'boolean', description: 'Whether a pass or a mode may silence it (--no-passable for medication).' },
+  { name: 'level', type: 'string', value: 'hard|normal|soft', description: 'How it insists: hard rings through focus, soft is a quiet notification that never costs score.' },
+  { name: 'skippable', type: 'boolean', description: 'Fine to skip: one tap, no reason, no effect on the score.' },
+  { name: 'min-version', type: 'string', value: '"10 minutes"|none', description: 'The smallest version that still counts on a bad day; it scores half.' },
   { name: 'color', type: 'string', value: 'name|none', description: 'red, orange, yellow, green, blue, violet, pink, or none.' },
   { name: 'show-in-calendar', type: 'boolean', description: 'Draw it on the calendar (--no-show-in-calendar hides it; it still rings).' },
   { name: 'key', type: 'string', value: 'workout/push-day', description: 'Agent key: a stable name to find this alarm again.' },
@@ -92,6 +96,10 @@ export function specFromFlags(args: ParsedArgs): SpecInput {
   set('maxSnoozes', numberOption(args, 'max-snoozes'));
   set('snoozeMinutes', numberOption(args, 'snooze-minutes'));
   set('passable', booleanOption(args, 'passable'));
+  set('level', stringOption(args, 'level')?.toLowerCase());
+  set('skippable', booleanOption(args, 'skippable'));
+  const minVersion = stringOption(args, 'min-version');
+  if (minVersion !== undefined) set('minVersion', minVersion === 'none' || minVersion === '' ? null : minVersion);
   const color = stringOption(args, 'color');
   if (color !== undefined) set('color', color === 'none' ? null : color.toLowerCase());
   set('showInCalendar', booleanOption(args, 'show-in-calendar'));
@@ -136,12 +144,6 @@ function validateSpec(spec: SpecInput): EventSpec {
     throw new CliError('invalid_input', problems.join('; '));
   }
   return parsed.data;
-}
-
-function assertKey(key: string): void {
-  if (!AGENT_KEY_PATTERN.test(key)) {
-    throw new CliError('invalid_input', `The key "${key}" is not valid.`, 'Use lowercase letters, digits and / _ . - (max 100 characters), like workout/push-day.');
-  }
 }
 
 function formatValue(value: unknown): string {
@@ -220,6 +222,9 @@ export const eventsGet = defineCommand({
       ['next ring', view.next_ring === null ? '(none)' : longLocal(view.next_ring.iso, tz)],
       ['snoozes', `${view.spec.maxSnoozes} x ${view.spec.snoozeMinutes} min`],
       ['passable', String(view.spec.passable)],
+      ['level', view.spec.level],
+      ['fine to skip', String(view.spec.skippable)],
+      ['smallest version', view.spec.minVersion ?? '(none)'],
       ['color', view.spec.color ?? '(none)'],
       ['on calendar', String(view.spec.showInCalendar)],
     ];
@@ -282,6 +287,7 @@ export const eventsUpdate = defineCommand({
     const events = await store.listEvents();
     const existing = findEventRef(events, ref);
     if (!isUserAlarm(existing)) throw new CliError('invalid_input', 'Prayer alarms are managed in settings, not here.', 'See `alarm-cal settings get`.');
+    assertNotTaskAlarm(existing);
     const flags = specFromFlags(args);
     const key = stringOption(args, 'key');
     if (key !== undefined) {
@@ -340,6 +346,7 @@ function switchCommand(name: 'disable' | 'enable') {
       }
       for (const event of targets.values()) {
         if (!isUserAlarm(event)) throw new CliError('invalid_input', 'Prayer alarms are managed in settings, not here.');
+        assertNotTaskAlarm(event);
       }
       const toChange = [...targets.values()].filter((event) => event.active !== active);
       const result = await journalled(rt, store, async (recorder) => {

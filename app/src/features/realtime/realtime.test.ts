@@ -8,6 +8,7 @@ vi.mock('@/lib/supabase', async () => {
   return { supabase: fakeClient };
 });
 
+import { NO_FOCUS_SUPPORT } from '@/features/alarm-adapter/no-focus';
 import { startScheduleSync } from '@/features/alarm-adapter/schedule-sync';
 import { useCompletionsStore } from '@/features/completions/completions-store';
 import { useEventsStore } from '@/features/events/events-store';
@@ -96,6 +97,7 @@ function fakeAdapter() {
     peekCompletions: () => Promise.resolve([]),
     ackCompletions: () => Promise.resolve(),
     getPendingDoneOccurrences: () => Promise.resolve([]),
+    ...NO_FOCUS_SUPPORT,
     getPermissionStatus: () => Promise.reject(new Error('unused')),
     openPermissionSettings: () => Promise.resolve(),
   };

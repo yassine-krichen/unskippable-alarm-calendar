@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import type { CompletionRow, DesktopSession } from '@alarm-calendar/core';
+import type { CompletionRow, DesktopSession, EngineRecord } from '@alarm-calendar/core';
 
 import { emptyCache } from './cache';
 import type { CacheData } from './cache';
@@ -63,7 +63,7 @@ class FakeServer implements CompletionSink {
 
 function setup(cache: CacheData = emptyCache(), now = NOW) {
   const server = new FakeServer();
-  const known: CompletionRow[] = [];
+  const known: EngineRecord[] = [];
   const logs: string[] = [];
   let persisted = 0;
   const flusher = new CompletionFlusher({

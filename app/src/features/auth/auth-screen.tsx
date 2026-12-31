@@ -1,10 +1,11 @@
 import { zodResolver } from '@hookform/resolvers/zod';
-import { AlarmClockIcon, ArrowLeftIcon } from 'lucide-react';
+import { ArrowLeftIcon } from 'lucide-react';
 import { REGEXP_ONLY_DIGITS } from 'input-otp';
 import { useEffect, useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 import { z } from 'zod';
 
+import { BrandMark } from '@/components/brand-mark';
 import { Button } from '@/components/ui/button';
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
@@ -30,9 +31,9 @@ export function AuthScreen() {
 
   return (
     <main className="mx-auto flex min-h-dvh w-full max-w-sm flex-col justify-center gap-8 px-6 py-12">
-      <div className="flex items-center gap-2">
-        <AlarmClockIcon className="size-5" aria-hidden="true" />
-        <span className="text-sm font-semibold tracking-tight">Alarm Calendar</span>
+      <div className="flex items-center gap-3">
+        <BrandMark full className="size-14" />
+        <span className="text-xl font-semibold tracking-tight">Alarm Calendar</span>
       </div>
       {email === null ? (
         <EmailStep onSent={setEmail} />
@@ -101,7 +102,17 @@ function EmailStep({ onSent }: { onSent: (email: string) => void }) {
   );
 }
 
-export function CodeStep({ email, onChangeEmail }: { email: string; onChangeEmail: () => void }) {
+interface CodeStepProps {
+  email: string;
+  /** How the address is written on screen, when it should not be readable over a shoulder. */
+  shownEmail?: string;
+  onChangeEmail: () => void;
+  backLabel?: string;
+  /** After the right code. Signing in needs none: the auth listener swaps the screen. */
+  onVerified?: () => void;
+}
+
+export function CodeStep({ email, shownEmail = email, onChangeEmail, backLabel = 'Use a different email', onVerified }: CodeStepProps) {
   const [code, setCode] = useState('');
   const [verifying, setVerifying] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -128,8 +139,9 @@ export function CodeStep({ email, onChangeEmail }: { email: string; onChangeEmai
       // Clearing the boxes is explained by the message, so the person knows to retype.
       setError(authErrorMessage(result.error));
       setCode('');
+      return;
     }
-    // On success the auth listener swaps this screen out; nothing else to do here.
+    onVerified?.();
   }
 
   async function resend(): Promise<void> {
@@ -155,7 +167,7 @@ export function CodeStep({ email, onChangeEmail }: { email: string; onChangeEmai
       <div className="flex flex-col gap-2">
         <h1 className="text-2xl font-semibold tracking-tight">Check your email</h1>
         <p className="text-sm text-muted-foreground">
-          Enter the code we sent to <span className="font-medium text-foreground">{email}</span>.
+          Enter the code we sent to <span className="font-medium text-foreground">{shownEmail}</span>.
         </p>
       </div>
 
@@ -193,7 +205,7 @@ export function CodeStep({ email, onChangeEmail }: { email: string; onChangeEmai
         <div className="flex flex-wrap items-center justify-between gap-2">
           <Button type="button" variant="ghost" size="sm" onClick={onChangeEmail}>
             <ArrowLeftIcon data-icon="inline-start" />
-            Use a different email
+            {backLabel}
           </Button>
           <Button type="button" variant="ghost" size="sm" disabled={secondsLeft > 0} onClick={() => void resend()}>
             {secondsLeft > 0 ? `Resend code in ${secondsLeft}s` : 'Resend code'}

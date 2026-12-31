@@ -6,13 +6,12 @@ import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 
 import { ExamFormView } from '@/features/exams/exam-form-view';
 import { useIsPhoneLayout } from '@/hooks/use-media-query';
-import { detectPlatform } from '@/lib/platform';
+import { useHasColumn } from '@/lib/optional-columns';
 import { zonedDate } from '@/lib/zoned-time';
 
 import { describeWhen } from './event-details';
 import { EventDetailsView } from './event-details-view';
 import { EventFormView, type EventFormTarget } from './event-form-view';
-import { useGroupIdSupport } from './events-api';
 import { PrayerAlarmInfo } from './prayer-alarm-info';
 import { RelationshipFormView } from './relationship-form-view';
 
@@ -31,13 +30,6 @@ function targetKey(target: EventFormTarget): string {
   );
 }
 
-/** What the alarm screen looks like, in the words of the platform the person is on. */
-function ringDescription(): string {
-  return detectPlatform() === 'android'
-    ? 'It rings full-screen, even on the lock screen, and can only be stopped with Done or Snooze.'
-    : 'It will ring on a centered panel and can only be stopped with Done or Snooze.';
-}
-
 /**
  * The event form: a side sheet on desktop, a bottom drawer on phones. On the phone an existing alarm opens its
  * details first and Edit swaps that for the form in the same drawer; the desktop goes straight to the form.
@@ -53,7 +45,7 @@ export function EventSheet({ target, settings, onClose }: EventSheetProps) {
   const phone = useIsPhoneLayout();
 
   // Until the group_id column exists, a birthday could not be saved, so the tab is off.
-  const groupsUnavailable = useGroupIdSupport((state) => state.missing);
+  const groupsUnavailable = !useHasColumn('events', 'group_id');
 
   function close(): void {
     setPicked(null);
@@ -82,7 +74,7 @@ export function EventSheet({ target, settings, onClose }: EventSheetProps) {
   const showDetails = phone && editing !== null && prayerEvent === null && key !== null && editRequestedFor !== key;
 
   let title = 'New alarm';
-  let description = ringDescription();
+  let description = 'It rings until you answer it.';
   if (showDetails && editing !== null) {
     title = editing.title;
     description =

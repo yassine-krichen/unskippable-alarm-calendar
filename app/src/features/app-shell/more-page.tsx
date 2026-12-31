@@ -1,4 +1,4 @@
-import { ChevronRightIcon, GraduationCapIcon, InfoIcon, SettingsIcon, ShieldAlertIcon } from 'lucide-react';
+import { ChevronRightIcon, GraduationCapIcon, InfoIcon, MoonIcon, SettingsIcon, ShieldAlertIcon, TargetIcon, TrendingUpIcon, WandSparklesIcon } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router';
@@ -9,6 +9,7 @@ import { NORMAL_LABEL } from '@/features/modes/mode-meta';
 import { currentMode } from '@/features/modes/mode-status';
 import { useModeTimeline } from '@/features/modes/use-modes';
 import { showPermissionDialog, usePermissionsStore } from '@/features/permissions/permissions-store';
+import { useUnansweredCount } from '@/features/review/use-review';
 import { useSettingsStore } from '@/features/settings/settings-store';
 import { useUpdateStore } from '@/features/updates/update-store';
 import { useNow } from '@/hooks/use-now';
@@ -37,12 +38,13 @@ function RowBody({ icon: Icon, label, value }: RowBodyProps) {
   );
 }
 
-/** The fourth tab: the screens that are not part of the day-to-day loop. */
+/** The last tab: the screens that are not part of the day-to-day loop. */
 export function MorePage() {
   const settings = useSettingsStore((state) => state.settings);
   const timeline = useModeTimeline();
   const now = useNow();
   const summary = usePermissionsStore((state) => state.summary);
+  const unanswered = useUnansweredCount();
   const installed = useUpdateStore((state) => state.installedVersion);
   const updateAvailable = useUpdateStore((state) => state.latest !== null);
   const mode = settings === null ? null : currentMode(timeline, now, settings.timezone);
@@ -53,6 +55,18 @@ export function MorePage() {
     <div className="mx-auto flex min-h-[calc(100dvh-var(--tab-bar-h,0px))] w-full max-w-2xl flex-col">
       <PageHeader title="More" tabRoot />
       <main className="flex flex-col gap-1 px-2 py-3">
+        <Link to="/plan" className={ROW} onClick={hapticSelection}>
+          <RowBody icon={WandSparklesIcon} label="Plan my day" />
+        </Link>
+        <Link to="/review" className={ROW} onClick={hapticSelection}>
+          <RowBody icon={MoonIcon} label="Evening review" value={unanswered > 0 ? <Badge variant="secondary">{unanswered}</Badge> : undefined} />
+        </Link>
+        <Link to="/week" className={ROW} onClick={hapticSelection}>
+          <RowBody icon={TrendingUpIcon} label="Weekly review" />
+        </Link>
+        <Link to="/goals" className={ROW} onClick={hapticSelection}>
+          <RowBody icon={TargetIcon} label="Goals" />
+        </Link>
         <Link to="/exams" className={ROW} onClick={hapticSelection}>
           <RowBody icon={GraduationCapIcon} label="Exams" />
         </Link>

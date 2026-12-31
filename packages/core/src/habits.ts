@@ -1,3 +1,4 @@
+import { alarmLevelOf, isFreelySkippable } from './alarm-levels';
 import {
   eventKindOf,
   eventOccurrencesBetween,
@@ -21,9 +22,19 @@ import {
   type ModeTimeline,
   type ModeTimelineSettings,
 } from './modes';
+import { SKIPPED_REASON, withoutMissed } from './misses';
 import { nominalPeriodDays } from './period';
 import { dateStringFromDayNumber, dayNumberFromDateString, localDateString } from './time-zone';
-import type { CompletionRow, EventRow, ModeConfig, PrayerName, Settings } from './types';
+import type {
+  CompletionRow,
+  CompletionStatus,
+  EventRow,
+  MissRow,
+  ModeConfig,
+  PrayerName,
+  Settings,
+} from './types';
+import { instantFromZoned } from './wall-time';
 
 export { instantMs, nominalPeriodDays };
 
@@ -72,11 +83,29 @@ export type HabitEvent = Pick<
   | 'kind'
   | 'prayer'
   | 'group_id'
->;
+> &
+  Partial<Pick<EventRow, 'alarm_level' | 'skippable' | 'exam_role' | 'agent_key'>>;
 
 /** `done_at` is what tells a prayer's timing apart; a row without it (a test fixture) counts as on time. */
-export type HabitCompletion = Pick<CompletionRow, 'event_id' | 'occurrence_at' | 'status' | 'snoozes_used'> &
-  Partial<Pick<CompletionRow, 'done_at'>>;
+export type HabitCompletion = Pick<CompletionRow, 'event_id' | 'occurrence_at' | 'snoozes_used'> &
+  Partial<Pick<CompletionRow, 'done_at' | 'percent'>> & {
+    /** 'skipped' stands for a free skip, which is stored as a miss (see habitRecords). */
+    status: CompletionStatus | 'skipped';
+  };
+
+/**
+ * What scoring reads: the completions that still count, plus the free skips among the misses. Every score (app, CLI,
+ * MCP server) goes through here, so they agree.
+ */
+export function habitRecords<T extends HabitCompletion>(
+  completions: readonly T[],
+  misses: ReadonlyArray<Pick<MissRow, 'event_id' | 'occurrence_at' | 'created_at' | 'reason'>>
+): HabitCompletion[] {
+  const skips = misses
+    .filter((miss) => miss.reason === SKIPPED_REASON)
+    .map((miss) => ({ event_id: miss.event_id, occurrence_at: miss.occurrence_at, status: 'skipped' as const, snoozes_used: 0 }));
+  return [...skips, ...withoutMissed(completions, misses)];
+}
 
 /**
  * When a prayer was prayed, from done_at: within PRAYER_ON_TIME_MINUTES of its time, inside its window
@@ -85,7 +114,20 @@ export type HabitCompletion = Pick<CompletionRow, 'event_id' | 'occurrence_at' |
 export type PrayerTiming = 'on_time' | 'late' | 'qada';
 
 /** The zone and grace window, plus the prayer fields (a prayer is scored from its times in them). */
-export type HabitSettings = Pick<Settings, 'timezone' | 'grace_minutes'> & OccurrenceSettings & ModeTimelineSettings;
+export type HabitSettings = Pick<Settings, 'timezone' | 'grace_minutes' | 'stats_start'> &
+  OccurrenceSettings &
+  ModeTimelineSettings;
+
+/** The evening review's own optional reminder: an alarm the app made, not a habit. */
+export const REVIEW_REMINDER_KEY = 'app/evening-review';
+
+/** Scores count from here unless the person moved it (settings.stats_start). */
+export const DEFAULT_STATS_START = '2027-01-01';
+
+/** The day scores count from: the setting, the default before the setting exists, null for "all of it". */
+export function statsStartOf(settings: Pick<Settings, 'stats_start'>): string | null {
+  return settings.stats_start === undefined ? DEFAULT_STATS_START : settings.stats_start;
+}
 
 export interface HabitOccurrence {
   /** Scheduled instant of the occurrence. */
@@ -93,6 +135,8 @@ export interface HabitOccurrence {
   outcome: OccurrenceOutcome;
   /** Snoozes the completion used; 0 when there is none. */
   snoozesUsed: number;
+  /** A done occurrence only: how much of it was done, 25 to 100. */
+  percent?: number;
   /** A done prayer only: on time, late or made up (qada). Absent for every other occurrence. */
   timing?: PrayerTiming;
 }
@@ -162,9 +206,10 @@ export interface HabitsReport {
   failed: HabitEvent[];
 }
 
-/** Credit of one done occurrence: 1 minus 0.1 per snooze, never below 0.5. */
-export function doneCredit(snoozesUsed: number): number {
-  return Math.max(HABIT_MIN_CREDIT, 1 - CREDIT_LOST_PER_SNOOZE * Math.max(0, snoozesUsed));
+/** Credit of one done occurrence: 1 minus 0.1 per snooze, never below 0.5, times how much of it was done. */
+export function doneCredit(snoozesUsed: number, percent: number = 100): number {
+  const snoozed = Math.max(HABIT_MIN_CREDIT, 1 - CREDIT_LOST_PER_SNOOZE * Math.max(0, snoozesUsed));
+  return snoozed * (percent / 100);
 }
 
 /** Credit of a done prayer by timing: on time 1, late 0.8, qada 0.5. Snoozes play no part for a prayer. */
@@ -212,8 +257,8 @@ export function displayScore(score: number): number {
  * nudge towards it. Yearly alarms are not habits (a rank needs 5 occurrences, so 5 years) and neither is
  * anything made by the birthday / anniversary template (`group_id`): a missed birthday wish is not a lapse.
  */
-export function isHabit(event: Pick<EventRow, 'repeat_unit' | 'active' | 'kind' | 'group_id'>): boolean {
-  if (!event.active) return false;
+export function isHabit(event: Pick<EventRow, 'repeat_unit' | 'active' | 'kind' | 'group_id'> & Partial<Pick<EventRow, 'agent_key'>>): boolean {
+  if (!event.active || event.agent_key === REVIEW_REMINDER_KEY) return false;
   const kind = eventKindOf(event);
   if (kind === 'prayer') return true;
   if (kind !== 'normal' || event.repeat_unit === 'none' || event.repeat_unit === 'year') return false;
@@ -247,6 +292,10 @@ export function indexCompletions(
 export interface ClassifyInput {
   /** Whether a cheat day can excuse it; use isEventPassable, which is false for every prayer. */
   passable: boolean;
+  /** A recorded skip excuses it (isFreelySkippable). */
+  skippable?: boolean;
+  /** Never a miss: not answering it excuses it too (a soft alarm). */
+  neverMissed?: boolean;
   at: Date;
   now: Date;
   completion: Pick<HabitCompletion, 'status'> | undefined;
@@ -272,8 +321,10 @@ export function classifyOccurrence(input: ClassifyInput): OccurrenceOutcome {
     if (input.completion?.status === 'skipped_cheat') return 'excused';
     if (input.cheatDays.has(localDateString(input.at, input.timezone))) return 'excused';
   }
+  if (input.skippable === true && input.completion?.status === 'skipped') return 'excused';
   const lateMs = input.now.getTime() - input.at.getTime();
-  return lateMs > input.graceMinutes * MS_PER_MINUTE ? 'missed' : 'pending';
+  if (lateMs <= input.graceMinutes * MS_PER_MINUTE) return 'pending';
+  return input.neverMissed === true ? 'excused' : 'missed';
 }
 
 export interface ClassifyPrayerInput {
@@ -384,58 +435,86 @@ function completionNear(
 }
 
 /**
- * Stats of one recurring event over its window (28 days or more, see habitWindowDays) up to `now`,
- * but never before the event was created: occurrences earlier than created_at are not scored.
- * score = 100 * sum(w * credit) / sum(w * (done ? 1 : 2)), over done and missed occurrences only.
+ * The records of an alarm that no longer sit on one of its rings, by local day. Changing an alarm's time re-times its
+ * past rings too; a Done from before the change still belongs to the ring of its day. Only for alarms that ring at most
+ * once a day, where the day settles which one is meant.
  */
-export function computeHabitStats(
+export function recordsByDay<T extends Pick<CompletionRow, 'event_id' | 'occurrence_at'>>(
+  event: Pick<EventRow, 'id' | 'kind' | 'repeat_unit'>,
+  records: Iterable<T>,
+  taken: ReadonlySet<number>,
+  timezone: string
+): Map<string, T> {
+  const byDay = new Map<string, T>();
+  if (eventKindOf(event) !== 'normal' || event.repeat_unit === 'hour' || event.repeat_unit === 'none') return byDay;
+  for (const record of records) {
+    if (record.event_id !== event.id) continue;
+    const ms = instantMs(record.occurrence_at);
+    if (Number.isNaN(ms) || taken.has(ms)) continue;
+    byDay.set(localDateString(new Date(ms), timezone), record);
+  }
+  return byDay;
+}
+
+/** When an alarm can first be judged: not before it was made, nor a prayer before the prayers were switched on. */
+export function scoredSinceMs(event: HabitEvent, settings: HabitSettings): number {
+  const createdMs = event.created_at === undefined ? Number.NaN : instantMs(event.created_at);
+  // A stretch with prayers off is not scored as missed when they come back.
+  const enabledMs =
+    eventKindOf(event) === 'normal' || !settings.prayers_enabled_since ? Number.NaN : instantMs(settings.prayers_enabled_since);
+  return Math.max(Number.isNaN(createdMs) ? -Infinity : createdMs, Number.isNaN(enabledMs) ? -Infinity : enabledMs);
+}
+
+/** The first instant of the stats start day; -Infinity when everything counts. */
+export function statsStartMs(settings: HabitSettings): number {
+  return settings.stats_start ? instantFromZoned(settings.stats_start, '00:00', settings.timezone).getTime() : -Infinity;
+}
+
+/** One ring of an alarm and what became of it: what scores, reviews and suggestions are all made from. */
+export interface ClassifiedRing extends HabitOccurrence {
+  /** Before a mode moved it; the same as `at` otherwise. */
+  original: Date;
+  /** The record it was judged by, if there is one. */
+  completion: HabitCompletion | undefined;
+}
+
+/** Every ring of an alarm from `fromMs` up to but not including `toMs`, oldest first, classified as of `now`. */
+export function classifyRings(
   event: HabitEvent,
   completions: ReadonlyMap<string, HabitCompletion>,
   cheatDays: ReadonlySet<string>,
   settings: HabitSettings,
   now: Date,
-  /** The modes in effect over the window; paused occurrences are left out of the score, shifted ones are scored where they rang. */
-  modes: ModeTimeline | undefined = undefined
-): HabitStats {
-  const windowDays = habitWindowDays(event);
-  const windowStartMs = now.getTime() - windowDays * MS_PER_DAY;
-  const createdMs = event.created_at === undefined ? Number.NaN : instantMs(event.created_at);
-  // Prayers also start no earlier than the moment the user switched them on, so a stretch with
-  // prayers off is not scored as missed when they come back.
-  const enabledMs =
-    eventKindOf(event) === 'normal' || !settings.prayers_enabled_since
-      ? Number.NaN
-      : instantMs(settings.prayers_enabled_since);
-  const floorMs = Math.max(windowStartMs, Number.isNaN(createdMs) ? -Infinity : createdMs, Number.isNaN(enabledMs) ? -Infinity : enabledMs);
-  const from = new Date(floorMs);
-  const endMs = now.getTime() + 1;
-  const timeline = modes ?? buildModeTimeline(undefined, settings);
+  timeline: ModeTimeline,
+  fromMs: number,
+  toMs: number
+): ClassifiedRing[] {
+  if (fromMs >= toMs) return [];
   // A shift moves an occurrence up to 12 hours, so ask for that much more on both sides and keep what
   // rings inside the range. Without modes (or for a prayer) nothing moves and the range is exact.
   const slack = timeline.active && eventKindOf(event) === 'normal' ? MAX_SHIFT_MS : 0;
-  // The range is half-open; +1 ms makes an occurrence exactly at `now` count.
-  const moded = applyModesToInstants(
-    event,
-    eventOccurrencesBetween(event, new Date(floorMs - slack), new Date(endMs + slack), settings),
-    timeline
-  ).filter((m) => m.at.getTime() >= floorMs && m.at.getTime() < endMs);
+  const instants = eventOccurrencesBetween(event, new Date(fromMs - slack), new Date(toMs + slack), settings);
+  const moded = applyModesToInstants(event, instants, timeline).filter((m) => m.at.getTime() >= fromMs && m.at.getTime() < toMs);
 
   // A prayer's completion is matched by prayer-day, not exact instant: an offset or location change after
   // "prayed" moves the alarm by minutes and must not turn that prayer into a miss.
   const prayerCompletions = eventKindOf(event) === 'normal' ? null : completionsByPrayerDay(event, completions, settings);
   // A prayer is scored by its window and timing instead of grace and snoozes.
   const prayerConfig = eventKindOf(event) === 'prayer' && event.prayer != null ? resolvePrayerConfig(settings) : null;
-  const counts = { done: 0, missed: 0, excused: 0, paused: 0, pending: 0 };
-  const occurrences: HabitOccurrence[] = [];
-  let earned = 0;
-  let possible = 0;
 
-  for (const { at, original, paused } of moded) {
-    // A shifted occurrence is matched where it rang, or, for a Done pressed before the shift took effect,
-    // by its original instant.
+  // A shifted occurrence is matched where it rang, or, for a Done pressed before the shift took effect,
+  // by its original instant.
+  const exact =
+    prayerCompletions === null ? moded.map(({ at, original }) => completionNear(event, completions, at.getTime(), original.getTime(), timeline)) : [];
+  const byDay =
+    prayerCompletions === null && exact.includes(undefined)
+      ? recordsByDay(event, completions.values(), new Set(exact.flatMap((row) => (row === undefined ? [] : [instantMs(row.occurrence_at)]))), settings.timezone)
+      : null;
+
+  return moded.map(({ at, original, paused }, index): ClassifiedRing => {
     const completion =
       prayerCompletions === null
-        ? completionNear(event, completions, at.getTime(), original.getTime(), timeline)
+        ? (exact[index] ?? byDay?.get(localDateString(original, settings.timezone)))
         : prayerCompletions.get(prayerDayKey(event, at, settings) ?? '');
     const prayer =
       prayerConfig !== null && event.prayer != null
@@ -452,6 +531,8 @@ export function computeHabitStats(
       prayer?.outcome ??
       classifyOccurrence({
         passable: isEventPassable(event),
+        skippable: isFreelySkippable(event),
+        neverMissed: eventKindOf(event) === 'normal' && alarmLevelOf(event) === 'soft',
         at,
         now,
         completion,
@@ -460,13 +541,50 @@ export function computeHabitStats(
         graceMinutes: settings.grace_minutes,
         paused,
       });
-    const snoozesUsed = outcome === 'done' ? (completion?.snoozes_used ?? 0) : 0;
+    return {
+      at,
+      original,
+      completion,
+      outcome,
+      snoozesUsed: outcome === 'done' ? (completion?.snoozes_used ?? 0) : 0,
+      ...(outcome === 'done' ? { percent: completion?.percent ?? 100 } : {}),
+      ...(prayer?.timing === undefined ? {} : { timing: prayer.timing }),
+    };
+  });
+}
+
+/**
+ * Stats of one recurring event over its window (28 days or more, see habitWindowDays) up to `now`,
+ * but never before the event was created: occurrences earlier than created_at are not scored.
+ * score = 100 * sum(w * credit) / sum(w * (done ? 1 : 2)), over done and missed occurrences only.
+ */
+export function computeHabitStats(
+  event: HabitEvent,
+  completions: ReadonlyMap<string, HabitCompletion>,
+  cheatDays: ReadonlySet<string>,
+  settings: HabitSettings,
+  now: Date,
+  /** The modes in effect over the window; paused occurrences are left out of the score, shifted ones are scored where they rang. */
+  modes: ModeTimeline | undefined = undefined
+): HabitStats {
+  const windowDays = habitWindowDays(event);
+  const floorMs = Math.max(now.getTime() - windowDays * MS_PER_DAY, statsStartMs(settings), scoredSinceMs(event, settings));
+  const timeline = modes ?? buildModeTimeline(undefined, settings);
+  const counts = { done: 0, missed: 0, excused: 0, paused: 0, pending: 0 };
+  const occurrences: HabitOccurrence[] = [];
+  let earned = 0;
+  let possible = 0;
+
+  // The range is half-open; +1 ms makes an occurrence exactly at `now` count. A stats start still to come leaves
+  // nothing to score yet.
+  for (const ring of classifyRings(event, completions, cheatDays, settings, now, timeline, floorMs, now.getTime() + 1)) {
+    const { at, outcome, snoozesUsed, percent, timing } = ring;
     counts[outcome] += 1;
-    occurrences.push({ at, outcome, snoozesUsed, ...(prayer?.timing === undefined ? {} : { timing: prayer.timing }) });
+    occurrences.push({ at, outcome, snoozesUsed, ...(percent === undefined ? {} : { percent }), ...(timing === undefined ? {} : { timing }) });
 
     const weight = recencyWeight((now.getTime() - at.getTime()) / MS_PER_DAY, windowDays / 2);
     if (outcome === 'done') {
-      earned += weight * (prayer?.timing === undefined ? doneCredit(snoozesUsed) : prayerCredit(prayer.timing));
+      earned += weight * (timing === undefined ? doneCredit(snoozesUsed, percent) : prayerCredit(timing));
       possible += weight;
     } else if (outcome === 'missed') {
       possible += weight * HABIT_MISS_WEIGHT;

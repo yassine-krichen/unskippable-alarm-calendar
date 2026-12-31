@@ -1,6 +1,7 @@
 import { createClient } from '@supabase/supabase-js';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import type { CompletionRow, DesktopSession } from '@alarm-calendar/core';
+import { COMPLETION_OPTIONAL_COLUMNS, OptionalColumns } from '@alarm-calendar/core';
+import type { DesktopSession, EngineRecord, MissRecord } from '@alarm-calendar/core';
 
 import type { CompletionSink, UpsertOutcome } from './completion-flusher';
 
@@ -16,6 +17,10 @@ export function classifyUpsertFailure(status: number, message: string, code = ''
   return { kind: 'transient', reason };
 }
 
+function missRowOf({ id, user_id, event_id, occurrence_at, reason, note, done_at }: MissRecord) {
+  return { id, user_id, event_id, occurrence_at, reason, note, created_at: done_at };
+}
+
 /**
  * Writes completions with a supabase-js client built from the signed-in user's
  * access token. Publishable key only; the client never refreshes a token (that
@@ -26,6 +31,7 @@ export class SupabaseCompletionSink implements CompletionSink {
   private client: SupabaseClient | null = null;
   private clientKey = '';
   private accessToken = '';
+  private readonly completionColumns = new OptionalColumns('id', COMPLETION_OPTIONAL_COLUMNS);
 
   /** On sign-out: drop the token and the client that reads it. */
   clear(): void {
@@ -34,7 +40,7 @@ export class SupabaseCompletionSink implements CompletionSink {
     this.client = null;
   }
 
-  async upsert(session: DesktopSession, row: CompletionRow): Promise<UpsertOutcome> {
+  async upsert(session: DesktopSession, row: EngineRecord): Promise<UpsertOutcome> {
     this.accessToken = session.accessToken;
     const key = `${session.url}|${session.publishableKey}`;
     if (this.client === null || this.clientKey !== key) {
@@ -43,11 +49,17 @@ export class SupabaseCompletionSink implements CompletionSink {
       });
       this.clientKey = key;
     }
+    const client = this.client;
     try {
-      const { error, status } = await this.client
-        .from('completions')
-        // First completion wins (decisions.md): ON CONFLICT DO NOTHING. A duplicate is a success.
-        .upsert(row, { onConflict: 'event_id,occurrence_at', ignoreDuplicates: true });
+      const { error, status } =
+        row.status === 'not_done'
+          ? await client.from('misses').upsert(missRowOf(row), { onConflict: 'event_id,occurrence_at' })
+          : await this.completionColumns.run((_, strip) =>
+              client
+                .from('completions')
+                // First completion wins (decisions.md): ON CONFLICT DO NOTHING. A duplicate is a success.
+                .upsert(strip(row), { onConflict: 'event_id,occurrence_at', ignoreDuplicates: true })
+            );
       if (error === null) return { kind: 'ok' };
       return classifyUpsertFailure(status, error.message, error.code);
     } catch (error) {

@@ -1,6 +1,6 @@
-import type { EventRow } from '@alarm-calendar/core';
-import { create } from 'zustand';
+import { EVENT_OPTIONAL_COLUMNS, type EventRow } from '@alarm-calendar/core';
 
+import { optionalColumnsOf, resetMissingColumns } from '@/lib/optional-columns';
 import { supabase } from '@/lib/supabase';
 import { fail, ok, type Result } from '@/lib/result';
 
@@ -9,50 +9,16 @@ import type { EventWriteInput } from './event-form';
 const BASE_COLUMNS =
   'id, user_id, title, notes, start_at, duration_min, repeat_unit, repeat_interval, repeat_weekdays, ends_at, max_snoozes, snooze_minutes, passable, color, active, created_at, updated_at, kind, prayer, exam_id, exam_role, catch_up_of, show_in_calendar';
 
-// Until the events_group_id migration is pushed the column does not exist and a select that names it
-// fails as a whole. The first such failure turns the column off for the session and the read is retried
-// without it, so the rest of the app keeps working (grouped alarms simply behave as plain ones). The flag
-// lives in a store so the event sheet can hide the birthday template while it is set.
-export const useGroupIdSupport = create<{ missing: boolean }>(() => ({ missing: false }));
+const eventColumns = optionalColumnsOf('events', BASE_COLUMNS, ['agent_key', ...EVENT_OPTIONAL_COLUMNS]);
 
-function groupIdColumnMissing(): boolean {
-  return useGroupIdSupport.getState().missing;
-}
-
-function eventColumns(): string {
-  return groupIdColumnMissing() ? BASE_COLUMNS : `${BASE_COLUMNS}, group_id`;
-}
-
-/**
- * Postgres reports an unknown column in a select as 42703 and PostgREST reports one in a write as
- * PGRST204. The message must name group_id as well, so an unrelated failure that happens to mention the
- * column (a constraint, say) is surfaced instead of being retried and hidden.
- */
-function isMissingGroupIdColumn(error: { message: string; code?: string }): boolean {
-  return (error.code === '42703' || error.code === 'PGRST204') && /group_id/.test(error.message);
-}
-
-interface ColumnResponse<T> {
-  data: T | null;
-  error: { message: string; code?: string } | null;
-}
-
-async function withEventColumns<T>(run: (columns: string) => PromiseLike<ColumnResponse<T>>): Promise<ColumnResponse<T>> {
-  const response = await run(eventColumns());
-  if (response.error && !groupIdColumnMissing() && isMissingGroupIdColumn(response.error)) {
-    useGroupIdSupport.setState({ missing: true });
-    return run(eventColumns());
-  }
-  return response;
-}
-
-/** Test hook: forget that the group_id column was found missing. */
-export function resetGroupIdColumnProbe(): void {
-  useGroupIdSupport.setState({ missing: false });
+/** Test hook: forget the columns that were found missing. */
+export function resetEventColumns(): void {
+  eventColumns.reset();
+  resetMissingColumns();
 }
 
 export async function fetchActiveEvents(): Promise<Result<EventRow[]>> {
-  const { data, error } = await withEventColumns((columns) =>
+  const { data, error } = await eventColumns.run((columns) =>
     supabase
       .from('events')
       .select(columns)
@@ -66,8 +32,8 @@ export async function fetchActiveEvents(): Promise<Result<EventRow[]>> {
 
 export async function createEvent(input: EventWriteInput): Promise<Result<EventRow>> {
   // user_id defaults to auth.uid() in the database; RLS rejects anything else.
-  const { data, error } = await withEventColumns((columns) =>
-    supabase.from('events').insert(input).select(columns).single<EventRow>()
+  const { data, error } = await eventColumns.run((columns, strip) =>
+    supabase.from('events').insert(strip(input)).select(columns).single<EventRow>()
   );
   if (error || data === null) return fail(error?.message ?? 'No data');
   return ok(data);
@@ -75,8 +41,8 @@ export async function createEvent(input: EventWriteInput): Promise<Result<EventR
 
 /** One statement, so the alarms of a template are created together or not at all. */
 export async function createEvents(inputs: EventWriteInput[]): Promise<Result<EventRow[]>> {
-  const { data, error } = await withEventColumns((columns) =>
-    supabase.from('events').insert(inputs).select(columns).overrideTypes<EventRow[], { merge: false }>()
+  const { data, error } = await eventColumns.run((columns, strip) =>
+    supabase.from('events').insert(inputs.map(strip)).select(columns).overrideTypes<EventRow[], { merge: false }>()
   );
   if (error || data === null) return fail(error?.message ?? 'No data');
   return ok(data);
@@ -88,10 +54,10 @@ export async function createEvents(inputs: EventWriteInput[]): Promise<Result<Ev
  * inserted, so a conflict is an empty list, not an error.
  */
 export async function insertCatchUps(inputs: EventWriteInput[]): Promise<Result<EventRow[]>> {
-  const { data, error } = await withEventColumns((columns) =>
+  const { data, error } = await eventColumns.run((columns, strip) =>
     supabase
       .from('events')
-      .upsert(inputs, { onConflict: 'catch_up_of', ignoreDuplicates: true })
+      .upsert(inputs.map(strip), { onConflict: 'catch_up_of', ignoreDuplicates: true })
       .select(columns)
       .overrideTypes<EventRow[], { merge: false }>()
   );
@@ -100,12 +66,26 @@ export async function insertCatchUps(inputs: EventWriteInput[]): Promise<Result<
 }
 
 /** Editing a recurring event changes the whole series going forward; past completions stay. */
-export async function updateEvent(id: string, input: EventWriteInput): Promise<Result<EventRow>> {
-  const { data, error } = await withEventColumns((columns) =>
-    supabase.from('events').update(input).eq('id', id).select(columns).single<EventRow>()
+export async function updateEvent(id: string, input: Partial<EventWriteInput> & { active?: boolean }): Promise<Result<EventRow>> {
+  const { data, error } = await eventColumns.run((columns, strip) =>
+    supabase.from('events').update(strip(input)).eq('id', id).select(columns).single<EventRow>()
   );
   if (error || data === null) return fail(error?.message ?? 'No data');
   return ok(data);
+}
+
+/** The app's own alarm with a fixed key: changed (and switched on again) when it exists, made when it does not. */
+export async function saveKeyedEvent(key: string, input: EventWriteInput): Promise<Result<EventRow>> {
+  const { data, error } = await eventColumns.run((columns, strip) =>
+    supabase
+      .from('events')
+      .update({ ...strip(input), active: true })
+      .eq('agent_key', key)
+      .select(columns)
+      .maybeSingle<EventRow>()
+  );
+  if (error) return fail(error.message);
+  return data === null ? createEvent({ ...input, agent_key: key }) : ok(data);
 }
 
 /** Delete is a soft delete: the row stays so completions keep their event. */

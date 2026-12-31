@@ -1,4 +1,4 @@
-import { MAX_SNOOZE_LIMIT, firstAlarmDate, type EventFormValues } from '@alarm-calendar/core';
+import { MAX_SNOOZE_LIMIT, MIN_VERSION_MAX, firstAlarmDate, type EventFormValues } from '@alarm-calendar/core';
 import { z } from 'zod';
 
 import { instantFromZoned, isRealDate } from '@/lib/zoned-time';
@@ -72,6 +72,10 @@ export function createEventFormSchema(context: EventFormContext) {
         .max(120, 'Snooze can be at most 120 minutes.'),
       passable: z.boolean(),
       showInCalendar: z.boolean(),
+      alarmLevel: z.enum(['hard', 'normal', 'soft']).nullable(),
+      skippable: z.boolean(),
+      minVersion: z.string().max(MIN_VERSION_MAX, `Keep it under ${MIN_VERSION_MAX} characters.`),
+      goalId: z.string().nullable(),
       color: z
         .string()
         .nullable()

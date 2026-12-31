@@ -135,11 +135,11 @@ mirror (step 10) and the app code must follow these.
     administrator rights; app data (`%APPDATA%\Alarm Calendar`) is kept on uninstall.
   - `pnpm-workspace.yaml` sets `electron-winstaller: false` under `allowBuilds` (it is only used by
     electron-builder's Squirrel target, which is not built).
-- **Alarm sounds are generated, not downloaded.** `electron/scripts/generate-assets.mjs` synthesises
+- **Alarm sounds are generated, not downloaded.** `scripts/generate-sounds.mjs` synthesises
   `bell.wav`, `chime.wav` and `pulse.wav` (44.1 kHz mono 16-bit, one loop cycle each that ends in
   silence), scaled to the same RMS so none is much louder than the others. WAV rather than mp3 (spec
   section 9) because there is no dependency-free mp3 encoder and no third-party audio is allowed in the
-  repo; the three files total about 690 KB. The same script draws the clock icon at 16 to 256 px into
+  repo; the three files total about 690 KB. The icons are drawn by `scripts/generate-icons.mjs` into
   `electron/assets/icon.ico` and `tray.png`.
 - **Spec step 7 "permission flow copy" is Android-only** (section 10) and waits for the Android project.
 - **The desktop alarm is a centered, 70%-opaque panel, not a full-screen layer (roadmap v2, phase 0).**
@@ -839,3 +839,164 @@ mirror (step 10) and the app code must follow these.
   - **No pull to refresh.** Realtime plus the resume and focus reloads keep the data current, and the gesture would fight the time grid's vertical scroll.
   - **Toasts** are bottom-center above the tab bar on the phone (sonner's `mobileOffset`) and top-center on the desktop, as before.
   - **Not done on purpose:** no text-size override or custom font scaling (the layout uses minimum heights and a measured tab bar instead), no gesture beyond the calendar swipe, no change to the native alarm screen, the permission dialog or the desktop alarm panel.
+
+## 2026-12-15: reasons, checklists, weather, month
+
+- **"Didn't do it" is its own table (`misses`), not a completion status.** An installed older version reads every
+  completions row as done. A miss cancels a Done made before it (`withoutMissed`); a later qada counts again.
+- **Misses are saved on the device first** (app outbox; engine queue on Android and Electron) and uploaded when the
+  server takes them, so they work offline and before `supabase db push` has created the table.
+- **Every alarm offers "I can't do it" with a reason**, the alarm screen included (owner's request). "Other" needs
+  text. Pre-prayer reminders do not offer it. Giving up a prayer ("Can't pray in time") now asks why.
+- **Prayer Later never passes the next prayer:** unchanged rule, now pinned by a test. Maghrib to Isha at Ariana
+  is 85 to 113 minutes over a year, so +60 is offered only early in the window.
+- **Checklists are the "- " lines of an alarm's notes.** No column, editable as text, readable by older versions.
+  Ticks are per device and per day.
+- **Month is our own grid**, not FullCalendar: everyday routine gets no mark, the tapped day is listed below.
+- **Weather is Open-Meteo** (no key), for the location in Settings; advice is computed in the app, and the Android
+  widget only prints what the app stored for each day.
+
+## 2026-12-31: v0.4, phase 1, calmer alarms
+
+- **An alarm's level is a nullable column with a default in core.** `events.alarm_level` null means "the default for what
+  it is" (`alarmLevelOf`): prayers, exam alarms and titles with "wake" are hard, naps soft, the rest normal. The migration
+  writes the default into existing rows with the same patterns. Nullable, so a row an older app writes gets a sensible
+  level instead of a wrong one.
+- **An unknown level rings like hard.** An engine that gets a schedule without levels (an older push) or with one it cannot
+  read must err on the loud side. Focus mode therefore holds only what is known to be normal or soft.
+- **Prayers are never "fine to skip"**, whatever the row says, and one with a prayer window rings through focus.
+- **A free skip is a `misses` row with the reason `skipped`.** No new table, and older apps already read misses. It excuses
+  only an alarm that is skippable or soft; on any other alarm the same row counts as missed.
+- **A soft alarm is never missed.** Unanswered it is excused, so it cannot lower a score or break a streak.
+- **Focus mode belongs to one device's engine** and is not synced, so it works offline and with the app closed. A focus
+  nobody stops ends by itself after 12 hours. What it held stays answerable for 24 hours, and a newer ring of the same
+  alarm replaces the older one in the list.
+- **Silence while deciding is an engine state, not a player pause.** Opening the reasons, "Other" or the Later options tells
+  the engine; it goes quiet for at most 60 seconds, each further choice starts that minute again, and then the sound comes
+  back from its quiet start. The prayer Later buttons moved behind one "Later" button for this.
+- **Volume ramps are linear:** hard alarms go from 30% to full in 30 seconds, normal ones from 12% in 60 seconds.
+- **Four new melodies (Dawn, Harbor, Lantern, Meadow), synthesised by `scripts/generate-sounds.mjs`.** The old bell, chime and
+  pulse stay as loud choices. A sound chosen before v0.4 now applies to hard alarms.
+- **Optional columns are found missing at run time** (`OptionalColumns` in core): the app, the desktop's uploader and the CLI
+  retry without a column the database does not have, and the app hides its controls. So the app can be installed before
+  `supabase db push`.
+- **`level` and `skippable` left out of a CLI plan keep what the alarm has**, unlike the other fields, so a plan written
+  before v0.4 does not undo a level chosen in the app.
+- **CI runs the migrations against a plain Postgres** with a small stand-in for the Supabase roles and `auth`
+  (`supabase/tests/local-setup.sql`), so row level security is tested without any project or secret.
+
+## 2026-12-31: v0.4, phase 2, tasks and planning
+
+- **To-dos and things to buy are one table with a `list` column.** Same fields, same behaviour, one screen component.
+- **A task with a time rings through an ordinary linked alarm** (`events.task_id`) that a database trigger keeps in step. The
+  schedule, both engines and older installed versions need nothing new, and a task made in the app, the CLI or a chat app
+  rings the same way. The triggers run as the caller, so row level security holds inside them.
+- **Done on the alarm finishes the task; "I can't do it" leaves it open**, so it shows as late instead of disappearing.
+- **Late means the time, the day or the deadline has passed.** A task for today without a time is late tomorrow, not tonight.
+- **Quick add understands only clear words** ("tomorrow", "friday", "14:30", "at 9", "for 20m"), shows what it understood before
+  adding, and leaves everything else in the title. Short weekday names count only after "on" or as the last word, so
+  "sun cream" stays something to buy.
+- **Quick add keys on the desktop are T, B and E** (to do, to buy, one-off alarm). Plain keys, ignored while typing or with a
+  dialog open.
+- **Plan my day is a pure function** (`planDay` in core): nearest deadline first, then the person's order, first free stretch that
+  fits, five minute marks. Soft alarms and those hidden from the calendar take no time; a prayer keeps at least 20 minutes.
+  Nothing is written until the button is pressed, and undo leaves alone what was moved or done since.
+- **The desktop layout got a permanent sidebar**, so its page headers have no back arrow any more, and Today works there too.
+- **New tables get their own realtime channel**, subscribed only after a first load worked: one channel naming a table that does
+  not exist yet fails as a whole, and live alarms must not depend on a migration being pushed.
+
+## 2026-12-31: v0.4, phase 3, the MCP server
+
+- **A Supabase Edge Function with Supabase Auth as the OAuth 2.1 server.** Supabase's own guide describes this setup for Claude,
+  and Claude's documentation lists what it needs (a 401 with a pointer, dynamic registration, S256): both sides fit, on the free
+  tier, next to the data. No other host was needed.
+- **The server runs the command line's commands** with a different store and journal, instead of its own copy of the rules. A tool
+  is a schema and a few lines.
+- **Preview first is enforced by the server, not asked of the chat app.** The first call runs the real command on a copy of the
+  rows in memory. Its answer carries a code made from the request and its effect; only a call with that code writes. So nothing
+  is applied that was not shown, and no preview has to be stored.
+- **One thing is changed at once, several are previewed.** Asking twice before adding milk would make it useless.
+- **Undo is a table (`agent_changes`)**, because a function has no disk. It is separate from the command line's journal file. The
+  server checks the table before it writes, so no change is ever made that cannot be undone. What an entry says cannot be edited.
+- **The sign-in page is on GitHub Pages**, published by hand: Supabase serves HTML from functions as plain text. The sign-in stays
+  in the tab's memory, and the page shows the address behind an app's name, because any app can call itself Claude.
+- **Dynamic client registration is on.** It is how Claude connects without a client made by hand. Registering gives an app nothing
+  until the person allows it.
+- **The bundle is not committed.** Deploying builds it, so what is deployed is always what the lockfile and the source say.
+- **An exam calendar may lower `exam_mode_days_before`.** Exams also switch Exam mode on by themselves, by default 10 days before,
+  which would beat a lead-in of 7. The preview says so and undo puts it back.
+- **Revision sessions of different exams never ring together**: later ones move behind the first, up to 23:00.
+- **Two undos in a row work.** The first one touches `updated_at`, which made the second refuse. A row that holds what the change
+  left now counts as untouched. The command line had the same fault.
+- **An alarm made by a to-do cannot be edited on its own** from the command line or a chat app, because the next change to the to-do
+  would overwrite it.
+
+## 2026-12-31: v0.4, phase 4, honest tracking and goals
+
+- **How much was done is never asked on the alarm screen.** Done there means all of it, the smallest version is one button, and
+  the rest is said in the evening review, on Today under "Earlier today", or by opening the alarm.
+- **A checklist only suggests.** Ticked items are rounded to a quarter, never to "all" while one is open. The suggested step is
+  outlined and nothing is recorded until it is tapped.
+- **The smallest version counts as 50 percent.** One number for all habits, so nobody has to weigh their own shortcuts.
+- **A partial completion scores by its share and keeps the streak.** Only a miss breaks a streak.
+- **An alarm that was moved keeps its history.** Scores matched a Done by its exact time, so changing 08:00 to 09:00 turned every
+  past Done into a miss. A Done now also counts for the ring of the same day, for alarms that ring at most once a day. One shared
+  scoring vector changed with it (a Done an hour off after the clocks changed).
+- **A correction replaces the record.** Not done to done writes the completion first and then removes the miss, so a lost
+  connection in between leaves the miss. A prayer is corrected with "on time", "late" or "made up", because that is what scores it.
+- **The review reaches back seven days**, as long as checklist ticks are kept on the device.
+- **The evening reminder is an ordinary soft alarm** with the key `app/evening-review`, off the calendar and out of the habits. It
+  needs no new notification path and rings on every device.
+- **The stats start hides nothing.** Scores, streaks, ranks and suggestions count from it; the reviews show older days as before.
+- **A goal is a number, a target and a day.** "Done or not" is a target of 1. Falling behind means more than a tenth less progress
+  than time passed. The app says so when there are more than four, and does not forbid it.
+- **Time per goal is the length of the blocks**, a partial one by its share, and the length of to-dos ticked off (30 minutes when
+  none was given). Nothing measures real time, and the screens do not claim it.
+- **Suggestions are three rules.** At least half missed in each of the last three weeks, then: never done, let it go; missed mostly
+  for a reason of time (work, asleep, out), another hour; anything else, half the length. Alarms that must always ring are only
+  ever suggested another time. An answered suggestion stays away for three weeks.
+- **Weeks older than four are read from the database when opened**, so the everyday load stays small.
+
+## 2026-12-31: v0.4, phase 5, lock, brand and life
+
+- **The logo is a week drawn as a clock, with today jumped out of line.** Three concepts were built with the logo-design
+  skill's method and compared in `docs/brand/`. Its color, one orange (`--brand`), is the app's only accent: today, what
+  rings, and progress. It is 3.1:1 on white, so it is used for shapes and never for small text.
+- **Every icon comes from one script** (`scripts/generate-icons.mjs`), which replaces the electron one. The Android launcher
+  uses vectors; the template's splash pictures are gone, since the splash screen of the system draws the same vector. The
+  launcher background changed from white to near black.
+- **The lock is a curtain, not a door.** The app stays mounted behind it: the schedule keeps being pushed, answers keep being
+  saved, and a half-written form survives. A CSS rule makes everything but the lock screen unseen and unfocusable, dialogs and
+  toasts included. Unmounting the app would have stopped the schedule sync, and an alarm that does not ring is the worst bug.
+- **A forgotten PIN is recovered without signing out.** Signing out clears the schedule, so anybody holding the phone could
+  have silenced the alarms with it. A sign-in code to the account's address is checked instead, and the address is shown
+  masked.
+- **Any biometric the phone accepts for its own lock screen opens it** (class 2, which is what face unlock is on many
+  phones), with `androidx.biometric` 1.1.0. 1.4.0 is newer; 1.1.0 is the one long in use and asks nothing new of the build.
+- **Hiding details also hides the smallest version** ("Call the clinic" says as much as a title). Pinned in the shared vectors.
+- **Habits are three screens in one tab**: Overview, Habits, Why missed. A habit is one row with its last 14 days; the detail
+  opens on a tap, and beside the list on a wide window. A day counts as partly when only some of its rings, or part of one,
+  were done.
+- **Today starts with the sky**, from the forecast and the sun at the place in Settings, then what wants an answer, then the
+  buttons, then what is still to come. It lists three days; two weeks are one tap away, since the calendar shows them better.
+  What already rang today moved under Earlier today. The wide window has two columns.
+- **Rank ups are told once per device**, compared with the ranks last seen there, and never on the first day or for a first
+  bronze.
+- **Drawings are inline SVG in the app's own tokens**, all from the logo's vocabulary, animated with CSS transforms and opacity
+  only. Every endless movement rests where it starts, so reduced motion simply stops it. No library was added.
+- **The version stays 0.3.0 in this pull request.** Bumping it is the first step of a release (`docs/releasing.md`).
+- **Screenshots of this version are in `docs/screenshots/v0.4/`**, made with invented data, because a pull request made from the
+  command line cannot carry pictures of its own.
+
+## 2026-12-31: v0.4, what the review of the whole change found
+
+- **A clock set back while a choice is open could have kept the alarm silent for hours.** More silence left than a silence can
+  last now means "sound at once", in both engines and in the shared vectors.
+- **The app read `events.agent_key` as if it were always there**, so a project without that migration would have shown no alarms.
+  It is an optional column now, like the newer ones.
+- **The evening reminder is only offered where soft alarms exist.** Before the migrations it would have rung full screen.
+- **The quiet notices of waiting alarms cannot take the Android process down** while something rings.
+- **The list of reasons fits the desktop alarm window**: three columns there, and its top can always be reached by scrolling.
+- **The login entry of 0.3.0 is taken over at launch.** Windows notifications need the app to have an id, and Windows keeps the
+  login entry under that id. So after the update the switch in Settings would have read "off" while the old entry still started
+  the app, hidden, and nothing in the app could have removed it.
