@@ -8,14 +8,22 @@
     <meta name="color-scheme" content="light dark" />
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src __SUPABASE_URL__; base-uri 'none'; form-action 'none'"
+      content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src __SUPABASE_URL__; base-uri 'none'; form-action 'none'"
     />
     <title>Connect to Alarm Calendar</title>
+    <link rel="icon" type="image/svg+xml" href="favicon.svg" />
     <link rel="stylesheet" href="connect.css" />
   </head>
   <body>
     <main>
-      <p class="brand">Alarm Calendar</p>
+      <p class="brand">
+        <!-- docs/brand/mark-small.svg -->
+        <svg viewBox="0 0 256 256" aria-hidden="true">
+          <path fill="currentColor" d="M182.6 120.96L215.59 109.41A9.5 9.5 0 0 1 228.13 116.97A106 106 0 1 1 139.03 27.87A9.5 9.5 0 0 1 146.59 40.41L135.04 73.4A9.5 9.5 0 0 1 125.66 79.75A53 53 0 1 0 176.25 130.34A9.5 9.5 0 0 1 182.6 120.96Z" />
+          <path fill="#F2670A" d="M173.72 56.39L185.26 23.39A9.5 9.5 0 0 1 198.99 18.31A106 106 0 0 1 237.69 57.01A9.5 9.5 0 0 1 232.61 70.74L199.61 82.28A9.5 9.5 0 0 1 188.79 78.9A53 53 0 0 0 177.1 67.21A9.5 9.5 0 0 1 173.72 56.39Z" />
+        </svg>
+        Alarm Calendar
+      </p>
 
       <section id="step-email" hidden>
         <h1>Sign in to connect an app</h1>

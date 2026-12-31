@@ -7,7 +7,6 @@ import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { ExamFormView } from '@/features/exams/exam-form-view';
 import { useIsPhoneLayout } from '@/hooks/use-media-query';
 import { useHasColumn } from '@/lib/optional-columns';
-import { detectPlatform } from '@/lib/platform';
 import { zonedDate } from '@/lib/zoned-time';
 
 import { describeWhen } from './event-details';
@@ -29,13 +28,6 @@ function targetKey(target: EventFormTarget): string {
   return (
     target.exam?.id ?? target.group?.wish.id ?? target.event?.id ?? `new-${target.slot.date}-${target.slot.time}`
   );
-}
-
-/** What the alarm screen looks like, in the words of the platform the person is on. */
-function ringDescription(): string {
-  return detectPlatform() === 'android'
-    ? 'It rings full-screen, even on the lock screen, and can only be stopped with Done or Snooze.'
-    : 'It will ring on a centered panel and can only be stopped with Done or Snooze.';
 }
 
 /**
@@ -82,7 +74,7 @@ export function EventSheet({ target, settings, onClose }: EventSheetProps) {
   const showDetails = phone && editing !== null && prayerEvent === null && key !== null && editRequestedFor !== key;
 
   let title = 'New alarm';
-  let description = ringDescription();
+  let description = 'It rings until you answer it.';
   if (showDetails && editing !== null) {
     title = editing.title;
     description =

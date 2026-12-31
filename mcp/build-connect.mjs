@@ -1,4 +1,4 @@
-// Builds the page where a person signs in and allows a chat app (docs/mcp.md): mcp/connect/dist, three static files.
+// Builds the page where a person signs in and allows a chat app (docs/mcp.md): mcp/connect/dist, four static files.
 //   VITE_SUPABASE_URL=... VITE_SUPABASE_PUBLISHABLE_KEY=... pnpm --filter @alarm-calendar/mcp build:connect
 import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -31,4 +31,5 @@ await build({
 });
 writeFileSync(join(target, 'index.html'), readFileSync(join(source, 'index.html'), 'utf8').replace('__SUPABASE_URL__', url));
 copyFileSync(join(source, 'connect.css'), join(target, 'connect.css'));
+copyFileSync(join(source, '..', '..', 'app', 'public', 'favicon.svg'), join(target, 'favicon.svg'));
 console.error(`built ${target}`);
