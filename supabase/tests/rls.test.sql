@@ -50,21 +50,24 @@ insert into public.completions (event_id, occurrence_at, status) values
 insert into public.misses (event_id, occurrence_at, reason) values
   ('aaaaaaaa-0000-4000-8000-0000000000e1', now() - interval '1 day', 'work');
 
+insert into public.tasks (id, title) values ('aaaaaaaa-0000-4000-8000-0000000000a1', 'A buys milk');
+
 select pg_temp.sign_in('bbbbbbbb-0000-4000-8000-000000000002');
 insert into public.events (id, title, start_at) values ('bbbbbbbb-0000-4000-8000-0000000000e1', 'B walk', now());
+insert into public.tasks (id, title) values ('bbbbbbbb-0000-4000-8000-0000000000a1', 'B buys milk');
 
 -- Signed in as B: A's rows do not exist ----------------------------------------------------------------------------
 select pg_temp.chk('B sees no row of A in ' || t, '0',
   pg_temp.try(format('select 1 from public.%I where user_id = %L', t, 'aaaaaaaa-0000-4000-8000-000000000001')))
-from unnest(array['events', 'completions', 'misses', 'settings']) as t;
+from unnest(array['events', 'completions', 'misses', 'settings', 'tasks']) as t;
 
 select pg_temp.chk('B changes no row of A in ' || t, '0',
   pg_temp.try(format('update public.%I set %I = %I where user_id = %L', t, c, c, 'aaaaaaaa-0000-4000-8000-000000000001')))
-from (values ('events', 'title'), ('completions', 'status'), ('misses', 'reason'), ('settings', 'timezone')) as v(t, c);
+from (values ('events', 'title'), ('completions', 'status'), ('misses', 'reason'), ('tasks', 'title'), ('settings', 'timezone')) as v(t, c);
 
 select pg_temp.chk('B deletes no row of A in ' || t, '0',
   pg_temp.try(format('delete from public.%I where user_id = %L', t, 'aaaaaaaa-0000-4000-8000-000000000001')))
-from unnest(array['events', 'completions', 'misses']) as t;
+from unnest(array['events', 'completions', 'misses', 'tasks']) as t;
 
 -- Rows of B that would point at A's, or claim to be A's -------------------------------------------------------------
 select pg_temp.chk('B cannot ' || what, 'refused', pg_temp.try(sql))
@@ -77,6 +80,12 @@ from (values
    $q$insert into public.misses (event_id, occurrence_at, reason) values ('aaaaaaaa-0000-4000-8000-0000000000e1', now() + interval '1 day', 'work')$q$),
   ('hand an alarm to A',
    $q$update public.events set user_id = 'aaaaaaaa-0000-4000-8000-000000000001' where id = 'bbbbbbbb-0000-4000-8000-0000000000e1'$q$),
+  ('link an alarm to a task of A',
+   $q$update public.events set task_id = 'aaaaaaaa-0000-4000-8000-0000000000a1' where id = 'bbbbbbbb-0000-4000-8000-0000000000e1'$q$),
+  ('add a task as A',
+   $q$insert into public.tasks (user_id, title) values ('aaaaaaaa-0000-4000-8000-000000000001', 'x')$q$),
+  ('hand a task to A',
+   $q$update public.tasks set user_id = 'aaaaaaaa-0000-4000-8000-000000000001' where id = 'bbbbbbbb-0000-4000-8000-0000000000a1'$q$),
   ('set an unknown alarm level',
    $q$update public.events set alarm_level = 'loud' where id = 'bbbbbbbb-0000-4000-8000-0000000000e1'$q$)
 ) as v(what, sql);
@@ -86,7 +95,7 @@ reset role;
 set local role anon;
 select pg_temp.sign_in('00000000-0000-4000-8000-000000000000');
 select pg_temp.chk('anon cannot read ' || t, 'refused', pg_temp.try(format('select 1 from public.%I', t)))
-from unnest(array['events', 'completions', 'misses', 'settings']) as t;
+from unnest(array['events', 'completions', 'misses', 'settings', 'tasks']) as t;
 
 reset role;
 select n, name, expected, actual, case when expected is not distinct from actual then 'PASS' else 'FAIL' end as result

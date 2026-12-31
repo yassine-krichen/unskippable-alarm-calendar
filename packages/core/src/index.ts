@@ -34,3 +34,5 @@ export type { WallClock } from './time-zone';
 export * from './desktop-bridge';
 export * from './releases';
 export * from './optional-columns';
+export * from './tasks';
+export * from './day-plan';

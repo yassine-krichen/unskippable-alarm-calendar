@@ -69,6 +69,8 @@ export interface EventRow {
    * `PrayerSettings.show_prayers_in_calendar`.
    */
   show_in_calendar?: boolean;
+  /** The to-do or shopping item this alarm belongs to (tasks.ts); the database keeps the two in step. */
+  task_id?: string | null;
   /**
    * A stable name an agent (the `alarm-cal` CLI) gave this alarm, like `workout/push-day`, so it can find and update
    * it again. Null or absent for an alarm made in the app. The app never sets or shows it, and an edit keeps it.
