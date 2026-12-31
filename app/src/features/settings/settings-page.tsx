@@ -412,7 +412,7 @@ export function SettingsPage() {
               <Field orientation="horizontal">
                 <div className="flex flex-1 flex-col gap-1">
                   <FieldLabel htmlFor="settings-autostart">Start with the computer</FieldLabel>
-                  <FieldDescription>Runs in the tray so alarms ring even with the window closed.</FieldDescription>
+                  <FieldDescription>Opens the calendar when you sign in. Closing it keeps it in the tray, so alarms still ring.</FieldDescription>
                 </div>
                 <Switch
                   id="settings-autostart"

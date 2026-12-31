@@ -78,7 +78,7 @@ loader for the shared React app (`app/`). See `docs/spec.md` sections 6 and 9.
   Which ringing alarms an edit dismisses is decided by `eventInfo` (an event without an entry is deleted or inactive).
   A corrupt `schedule.json` is moved aside and costs only the schedule (rebuilt by the next push).
 - **The window exists from launch.** The main window is created hidden at start (an autostarted
-  launch passes `--hidden` and stays in the tray) because the React app is what syncs from Supabase.
+  launch opens the window) because the React app is what syncs from Supabase.
 - **Completions: main is the only flush owner.** Done writes a pending row into the cache; the
   `CompletionFlusher` upserts it (`on_conflict=event_id,occurrence_at`, `ignoreDuplicates`: the first completion wins, a duplicate counts as success) as soon as it can,
   retries every 60 s and whenever a session arrives, and removes a row only after the server accepted
@@ -97,7 +97,7 @@ loader for the shared React app (`app/`). See `docs/spec.md` sections 6 and 9.
   seen once is kept for 7 days even if a later sync has a narrower window.
 - **Recovery.** The hidden main window is not throttled; a renderer crash or failed load is reloaded
   with backoff (1 s, 5 s, 30 s, 5 min), then the window is rebuilt (`main-window-recovery.ts`).
-- **Autostart.** The Settings switch calls `setLoginItemSettings` (with `--hidden`). The packaged
+- **Autostart.** The Settings switch calls `setLoginItemSettings` (no `--hidden`, so the window opens). The packaged
   default (on) is applied once on first run; after that the OS entry is the user's. Unpackaged
   runs only flip an in-memory flag unless `ALARM_AUTOSTART` is set.
 

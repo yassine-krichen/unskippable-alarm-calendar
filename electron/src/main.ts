@@ -32,7 +32,7 @@ import { createCachePersister, emptyCache, loadCache, persistWithRetry } from '.
 import type { CacheData } from './cache';
 import { CompletionFlusher } from './completion-flusher';
 import { CUSTOM_SOUND_EXTENSIONS, CustomSoundStore } from './custom-sound';
-import { resolveConfig, resolveUserDataDir, START_HIDDEN_ARG } from './config';
+import { resolveConfig, resolveUserDataDir } from './config';
 import { buildDevSeed } from './dev-seed';
 import {
   parseBoolean,
@@ -91,7 +91,7 @@ let devAutostart = false;
 
 function readAutostart(): boolean {
   if (!canPersistAutostart) return devAutostart;
-  return app.getLoginItemSettings({ args: [START_HIDDEN_ARG] }).openAtLogin;
+  return app.getLoginItemSettings().openAtLogin;
 }
 
 function writeAutostart(enabled: boolean): void {
@@ -100,8 +100,8 @@ function writeAutostart(enabled: boolean): void {
     log('autostart.dev_flag_only', { openAtLogin: enabled });
     return;
   }
-  // --hidden: an autostarted app sits in the tray, it does not open a window at login.
-  app.setLoginItemSettings({ openAtLogin: enabled, args: [START_HIDDEN_ARG] });
+  // No --hidden: the calendar opens on screen at sign-in, so the day is seen (the owner's choice).
+  app.setLoginItemSettings({ openAtLogin: enabled });
   log('autostart.applied', { openAtLogin: enabled });
 }
 

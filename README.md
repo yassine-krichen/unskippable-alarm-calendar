@@ -20,6 +20,25 @@ Skipping is possible, but it costs something. A wallet of cheat passes (one gran
 
 It is a single-user app. The Windows build is done; the Android alarm engine is built, wired to the app and verified on an emulator, with a physical-phone check still pending (see [Android status](#android-status)).
 
+## Screenshots
+
+Made-up data.
+
+| Today | Today, light |
+| --- | --- |
+| ![Today on desktop](docs/screenshots/v0.4/today-desktop.png) | ![Today in the light theme](docs/screenshots/v0.4/light-today-desktop.png) |
+| **Habits** | **Tasks and shopping** |
+| ![Habits overview](docs/screenshots/v0.4/habits-overview-desktop.png) | ![To-dos and shopping](docs/screenshots/v0.4/tasks-desktop.png) |
+| **Weekly review** | **Goals** |
+| ![Weekly review](docs/screenshots/v0.4/weekly-review-desktop.png) | ![Goals](docs/screenshots/v0.4/goals-desktop.png) |
+
+<p align="center">
+  <img src="docs/screenshots/v0.4/today-phone.png" width="190" alt="Today on the phone" />
+  <img src="docs/screenshots/v0.4/calendar-phone.png" width="190" alt="Month on the phone" />
+  <img src="docs/screenshots/v0.4/focus-running-phone.png" width="190" alt="Focus mode" />
+  <img src="docs/screenshots/v0.4/plan-phone.png" width="190" alt="Plan my day" />
+</p>
+
 ## Features
 
 **Recurrence** — Events repeat every N hours, days, weeks (with chosen weekdays), months or years. Hours use absolute intervals, the rest use wall-clock time in the user's zone, so 08:00 stays 08:00 across DST. A monthly event on the 31st lands on the last day of shorter months.
@@ -211,7 +230,7 @@ task package
 
 This builds `app/dist`, bundles the Electron main process, and runs electron-builder (NSIS, x64, per-user). The output is `electron/release/Alarm-Calendar-Setup-<version>.exe` (about 112 MB, gitignored).
 
-- **Install**: per-user, no administrator prompt. It starts the app after installing. On first run the app registers itself for login (hidden, in the tray); the Settings switch turns that off.
+- **Install**: per-user, no administrator prompt. It starts the app after installing. On first run the app registers itself to open at sign-in; the Settings switch turns that off. Closing the window leaves it in the tray.
 - **Contents**: the main bundle and preloads sit in `app.asar`; the built React app, sounds included, sits in `resources/app-dist`.
 - **Fuses**: `RunAsNode`, `EnableNodeCliInspectArguments` and `EnableNodeOptionsEnvironmentVariable` are off; `OnlyLoadAppFromAsar` and `EnableEmbeddedAsarIntegrityValidation` are on.
 - **Not signed.** There is no code-signing certificate, so Windows SmartScreen shows "Windows protected your PC" on first run. Choose **More info**, then **Run anyway**.
