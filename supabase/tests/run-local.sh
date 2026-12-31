@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Applies every migration to an empty Postgres and runs the tests in this folder. Used by CI; locally:
-#   PGHOST=localhost PGUSER=postgres PGPASSWORD=postgres supabase/tests/run-local.sh
+#   PGHOST=localhost PGUSER=postgres supabase/tests/run-local.sh
 # It creates (and first drops) a database called alarm_calendar_test on that server, nothing else.
 set -euo pipefail
 cd "$(dirname "$0")/.."
