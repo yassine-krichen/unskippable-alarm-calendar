@@ -25,6 +25,8 @@ interface MonthGridProps {
   modeDays: ReadonlyMap<string, ModeRow>;
   stretchDays: ReadonlyMap<string, StretchDay>;
   holidayDays: ReadonlyMap<string, ReadonlyArray<unknown>>;
+  /** Days with a to-do that has no time. */
+  tasksByDay: ReadonlyMap<string, ReadonlyArray<unknown>>;
   /** The sky per day, for the days the forecast covers. */
   skies: ReadonlyMap<string, Sky>;
   onSelect: (day: string) => void;
@@ -45,6 +47,7 @@ export function MonthGrid({
   modeDays,
   stretchDays,
   holidayDays,
+  tasksByDay,
   skies,
   onSelect,
 }: MonthGridProps) {
@@ -77,6 +80,7 @@ export function MonthGrid({
               aria-label={[
                 formatDay(day),
                 ...dayMarks.map((mark) => mark.title),
+                tasksByDay.has(day) ? 'to-dos' : '',
                 cheatDays.has(day) ? 'cheat day' : '',
                 modeDays.get(day)?.name ?? '',
               ]
@@ -108,6 +112,7 @@ export function MonthGrid({
                 {dayMarks.slice(0, 3).map((mark, index) => (
                   <span key={index} className="size-1.5 rounded-full bg-primary" style={{ backgroundColor: mark.color }} />
                 ))}
+                {tasksByDay.has(day) ? <span className="size-1.5 rounded-full border border-foreground" /> : null}
                 {dayMarks.length > 3 ? <span className="text-[0.6rem] leading-none">+</span> : null}
               </span>
               {sky !== undefined ? <SkyArt sky={sky} className="size-4" /> : null}

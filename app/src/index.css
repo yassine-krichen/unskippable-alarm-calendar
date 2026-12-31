@@ -371,6 +371,19 @@
   color: var(--foreground) !important;
 }
 
+/* A to-do on a day without a time: outlined, so it reads as something to tick and not as an alarm. */
+.task-chip {
+  --fc-classic-event: transparent;
+  --fc-classic-event-contrast: var(--foreground);
+  background-color: transparent !important;
+  color: var(--foreground) !important;
+  border: 1px dashed var(--muted-foreground) !important;
+  cursor: pointer;
+}
+.task-chip * {
+  color: var(--foreground) !important;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

@@ -4,7 +4,7 @@ import interactionPlugin from '@fullcalendar/react/interaction';
 import classicTheme from '@fullcalendar/react/themes/classic';
 import timeGridPlugin from '@fullcalendar/react/timegrid';
 import type { ModeRow, StretchDay } from '@alarm-calendar/core';
-import { BellOffIcon, EyeOffIcon, MoonStarIcon, PauseIcon } from 'lucide-react';
+import { BellOffIcon, CircleIcon, EyeOffIcon, MoonStarIcon, PauseIcon } from 'lucide-react';
 import { useEffect, useMemo } from 'react';
 
 import { Badge } from '@/components/ui/badge';
@@ -12,6 +12,8 @@ import { CategoryIcon } from '@/features/events/category-icon';
 import type { AlarmCategory } from '@/features/events/category-colors';
 import { HolidayIcon } from '@/features/holidays/holiday-icon';
 import type { HolidayCalendarEvent } from '@/features/holidays/holiday-events';
+import { openTask } from '@/features/tasks/open-task-store';
+import type { TaskCalendarEvent } from '@/features/tasks/task-days';
 import { zonedDate } from '@/lib/zoned-time';
 
 import { slotFromClick, type EventSlot } from './new-event-slot';
@@ -41,6 +43,8 @@ interface CalendarGridProps {
   holidayEvents: readonly HolidayCalendarEvent[];
   /** The days inside a stretch such as Ramadan, tinted and numbered. */
   stretchDays: ReadonlyMap<string, StretchDay>;
+  /** To-dos on a day without a time, as all-day chips. */
+  taskEvents: readonly TaskCalendarEvent[];
   onCreate: (slot: EventSlot) => void;
   /** An alarm was tapped; `key` is the occurrence's key. */
   onEdit: (eventId: string, key: string) => void;
@@ -73,6 +77,7 @@ export function CalendarGrid({
   modeDays,
   holidayEvents,
   stretchDays,
+  taskEvents,
   onCreate,
   onEdit,
 }: CalendarGridProps) {
@@ -87,7 +92,7 @@ export function CalendarGrid({
     const stretch = stretchDays.get(day);
     return stretch === undefined ? null : `${stretch.name} ${stretch.dayNumber}`;
   };
-  const allEvents = useMemo(() => [...events, ...holidayEvents], [events, holidayEvents]);
+  const allEvents = useMemo(() => [...events, ...holidayEvents, ...taskEvents], [events, holidayEvents, taskEvents]);
   const plugins = useMemo(
     () => [classicTheme, dayGridPlugin, timeGridPlugin, interactionPlugin],
     []
@@ -111,8 +116,8 @@ export function CalendarGrid({
       headerToolbar={false}
       tableHeaderSticky
       height="100%"
-      // The all-day row exists for holidays only, so it appears when the visible days have one.
-      allDaySlot={holidayEvents.length > 0}
+      // The all-day row holds holidays and to-dos without a time, so it appears when there is one.
+      allDaySlot={holidayEvents.length > 0 || taskEvents.length > 0}
       nowIndicator
       scrollTime={initialScrollTime(compact, anchor, new Date(), tz)}
       slotDuration="00:30:00"
@@ -179,6 +184,14 @@ export function CalendarGrid({
             </>
           );
         }
+        if (info.event.extendedProps['task'] === true) {
+          return (
+            <>
+              <CircleIcon aria-label="To do" className="mt-0.5 size-3 shrink-0" />
+              <span className={info.titleClass}>{info.event.title}</span>
+            </>
+          );
+        }
         const silenced = info.event.extendedProps['silenced'] === true;
         const paused = info.event.extendedProps['paused'] === true;
         const modeName: unknown = info.event.extendedProps['modeName'];
@@ -209,6 +222,10 @@ export function CalendarGrid({
       }}
       eventClick={(info) => {
         if (info.event.extendedProps['holiday'] === true) return;
+        if (info.event.extendedProps['task'] === true) {
+          openTask(info.event.id);
+          return;
+        }
         const eventId: unknown = info.event.extendedProps['eventId'];
         if (typeof eventId === 'string') onEdit(eventId, info.event.id);
       }}

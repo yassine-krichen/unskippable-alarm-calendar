@@ -1,12 +1,11 @@
 import type { Settings } from '@alarm-calendar/core';
 import { ChevronDownIcon, HistoryIcon } from 'lucide-react';
 import { useState } from 'react';
-import { Navigate } from 'react-router';
 
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
-import { NewAlarmFab } from '@/features/app-shell/new-alarm-fab';
+import { AddFab } from '@/features/app-shell/add-fab';
 import { TodayChecklists } from '@/features/checklists/today-checklists';
 import { AlarmGlyph } from '@/features/events/alarm-glyph';
 import { EarlierList, pastOccurrences } from '@/features/misses/earlier-list';
@@ -20,6 +19,8 @@ import { EventSheet } from '@/features/events/event-sheet';
 import { FocusPanel, FocusStarter } from '@/features/focus/focus-panel';
 import { useFocusStatus } from '@/features/focus/focus-store';
 import { loadEvents, useEventsStore } from '@/features/events/events-store';
+import { openQuickAdd } from '@/features/quick-add/quick-add-store';
+import { LateTasks } from '@/features/tasks/late-tasks';
 import { useEventSheet } from '@/features/events/use-event-sheet';
 import { ModeChip } from '@/features/modes/mode-chip';
 import { ModeDialog } from '@/features/modes/mode-dialog';
@@ -35,18 +36,16 @@ import { formatDay, formatTimeInZone, zonedDate } from '@/lib/zoned-time';
 import { findNextOccurrence, formatCountdown } from './next-alarm';
 
 /**
- * The phone's home: what rings next, the mode and pass chips, any update or permission notice, and the next two
- * weeks as a list. The desktop layout has no Today (its calendar is home), so the address goes there.
+ * What rings next, the mode and pass chips, focus, what is late, any update or permission notice, and the next two
+ * weeks as a list. The phone's home; a section of the desktop layout, whose home is the calendar.
  */
 export function TodayPage() {
-  const phone = useIsPhoneLayout();
   const settings = useSettingsStore((state) => state.settings);
-  if (!phone) return <Navigate to="/" replace />;
-  if (!settings) return null;
-  return <TodayScreen settings={settings} />;
+  return settings === null ? null : <TodayScreen settings={settings} />;
 }
 
 function TodayScreen({ settings }: { settings: Settings }) {
+  const phone = useIsPhoneLayout();
   const now = useNow();
   const events = useEventsStore((state) => state.events);
   const eventsStatus = useEventsStore((state) => state.status);
@@ -123,6 +122,8 @@ function TodayScreen({ settings }: { settings: Settings }) {
 
           <FocusPanel status={focus} tz={tz} now={now} className="px-4 pb-3" />
 
+          <LateTasks now={now} tz={tz} className="px-4 pb-3" />
+
           {data.skipped !== null ? (
             <p role="status" className="px-4 pb-2 text-sm text-destructive">
               {data.skipped}
@@ -158,6 +159,7 @@ function TodayScreen({ settings }: { settings: Settings }) {
               modeDays={data.modeDays}
               holidayDays={data.holidayDays}
               stretchDays={data.stretchDays}
+              tasksByDay={data.tasksByDay}
               onEdit={openAlarm}
               onCreate={() => sheet.openCreate()}
             />
@@ -165,7 +167,7 @@ function TodayScreen({ settings }: { settings: Settings }) {
         </>
       )}
 
-      <NewAlarmFab onClick={() => sheet.openCreate()} />
+      {phone ? <AddFab label="Quick add" onClick={() => openQuickAdd('todo')} /> : null}
 
       <EventSheet target={sheet.target} settings={settings} onClose={sheet.close} />
       <PassDialog open={passDialogOpen} onOpenChange={setPassDialogOpen} />

@@ -8,7 +8,9 @@ import { useAuthStore } from '@/features/auth/auth-store';
 import { startCatchUpSync } from '@/features/exams/catch-up-sync';
 import { loadExamData } from '@/features/exams/exams-store';
 import { startHabitHistorySync } from '@/features/habits/habits-store';
-import { startRealtime } from '@/features/realtime/realtime';
+import { startRealtime, startTableRealtime } from '@/features/realtime/realtime';
+import { handleTaskChange } from '@/features/realtime/realtime-handlers';
+import { loadTasks, useTasksStore } from '@/features/tasks/tasks-store';
 import { parseEnv } from '@/lib/env';
 import { detectPlatform } from '@/lib/platform';
 import { supabase } from '@/lib/supabase';
@@ -71,4 +73,15 @@ export function useLiveSync(ready: boolean): void {
       stopSchedule();
     };
   }, [ready, userId]);
+}
+
+/** Live changes of the tasks, once a first load showed that the table is there. */
+export function useTasksLiveSync(): void {
+  const userId = useAuthStore((state) => state.session?.user.id ?? null);
+  const available = useTasksStore((state) => state.status === 'ready');
+
+  useEffect(() => {
+    if (!available || userId === null) return;
+    return startTableRealtime(supabase, userId, 'tasks', handleTaskChange, () => void loadTasks());
+  }, [available, userId]);
 }

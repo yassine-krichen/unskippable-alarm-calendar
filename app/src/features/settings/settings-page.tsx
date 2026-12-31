@@ -423,7 +423,7 @@ export function SettingsPage() {
           </div>
         </FieldSet>
 
-        <div className="fixed inset-x-0 bottom-0 border-t bg-background/95 px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur sm:px-6">
+        <div className="fixed right-0 bottom-0 left-(--sidebar-w,0px) border-t bg-background/95 px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur sm:px-6">
           <div className="mx-auto flex w-full max-w-2xl items-center gap-3">
             <p className="flex-1 text-sm text-muted-foreground" aria-live="polite">
               {form.formState.isDirty ? 'You have unsaved changes.' : 'All changes saved.'}

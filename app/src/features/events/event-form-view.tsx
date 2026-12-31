@@ -1,5 +1,5 @@
 import { zodResolver } from '@hookform/resolvers/zod';
-import { ALARM_LEVELS, alarmLevelOf, isAlarmLevel, type EventRow, type ExamRow, type Settings } from '@alarm-calendar/core';
+import { alarmLevelOf, type EventRow, type ExamRow, type Settings } from '@alarm-calendar/core';
 import { InfoIcon, Trash2Icon } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Controller, useForm, useWatch } from 'react-hook-form';
@@ -7,6 +7,7 @@ import { toast } from 'sonner';
 
 import { DatePicker } from '@/components/date-picker';
 import { FormFooter, FormFooterActions } from '@/components/form-footer';
+import { LevelPicker } from '@/components/level-picker';
 import { NumberStepper } from '@/components/number-stepper';
 import { TimeInput } from '@/components/time-input';
 import {
@@ -478,32 +479,7 @@ export function EventFormView({ target, settings, onDone }: EventFormViewProps) 
               <Controller
                 name="alarmLevel"
                 control={form.control}
-                render={({ field }) => (
-                  <Field>
-                    <FieldLabel id="event-level-label">How it rings</FieldLabel>
-                    <ToggleGroup
-                      variant="outline"
-                      aria-labelledby="event-level-label"
-                      className="w-full"
-                      value={[level]}
-                      onValueChange={(next) => {
-                        const chosen = next[0];
-                        if (isAlarmLevel(chosen)) field.onChange(chosen);
-                      }}
-                    >
-                      {ALARM_LEVELS.map((option) => (
-                        <ToggleGroupItem
-                          key={option.id}
-                          value={option.id}
-                          className="flex-1 aria-pressed:bg-primary aria-pressed:text-primary-foreground aria-pressed:hover:bg-primary/80"
-                        >
-                          {option.label}
-                        </ToggleGroupItem>
-                      ))}
-                    </ToggleGroup>
-                    <FieldDescription>{ALARM_LEVELS.find((option) => option.id === level)?.description}</FieldDescription>
-                  </Field>
-                )}
+                render={({ field }) => <LevelPicker id="event-level" value={level} onChange={field.onChange} />}
               />
 
               {level === 'soft' ? null : (

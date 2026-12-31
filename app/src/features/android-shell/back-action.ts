@@ -8,7 +8,7 @@ export type BackAction = 'close-overlay' | 'nothing' | 'minimize' | 'previous-sc
  * `/today`, but the address can be `/` for a moment, and a press must never be misread in between.
  */
 const TODAY_PATHS: readonly string[] = ['/', '/today'];
-const OTHER_TAB_PATHS: readonly string[] = ['/calendar', '/stats', '/more'];
+const OTHER_TAB_PATHS: readonly string[] = ['/calendar', '/tasks', '/stats', '/more'];
 
 /** Where "home" is: Today on the phone layout, the calendar (`/`) on the desktop layout. */
 export function homePath(phoneLayout: boolean): string {
@@ -33,7 +33,7 @@ export interface BackContext {
  * on the sign-in screen move the app to the background; while the app is loading or showing its load
  * error do nothing, so a stray press never closes the activity under a half-started session; then on
  * the app's screens:
- * - phone layout: Today moves the app to the background; Calendar, Habits and More (the other tab
+ * - phone layout: Today moves the app to the background; Calendar, Tasks, Habits and More (the other tab
  *   roots) go to Today, because switching tabs replaces the entry and there is nothing "before" them;
  * - every other screen (Exams, Modes, Settings and About under More, or the desktop layout's pages)
  *   goes to the previous screen, else (a screen opened directly, nothing before it) to home;

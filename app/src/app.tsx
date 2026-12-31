@@ -25,15 +25,18 @@ import { ModesPage } from '@/features/modes/modes-page';
 import { PermissionDialog, usePermissionChecks } from '@/features/permissions/permission-dialog';
 import { resetHabitCompletions } from '@/features/habits/habits-store';
 import { usePassesStore } from '@/features/passes/passes-store';
+import { PlanPage } from '@/features/plan/plan-page';
 import { SettingsPage } from '@/features/settings/settings-page';
 import { useSettingsStore } from '@/features/settings/settings-store';
+import { resetTasks } from '@/features/tasks/tasks-store';
+import { TasksPage } from '@/features/tasks/tasks-page';
 import { TodayPage } from '@/features/today/today-page';
 import { AboutPage } from '@/features/updates/about-page';
 import { useUpdateAutoCheck } from '@/features/updates/use-update-check';
 import { useIsPhoneLayout } from '@/hooks/use-media-query';
 
 import { useAppData, type BootStatus } from './app-data';
-import { useCompletionSync, useDesktopSession, useLiveSync } from './use-live-sync';
+import { useCompletionSync, useDesktopSession, useLiveSync, useTasksLiveSync } from './use-live-sync';
 
 /** Drops the previous user's data so a different account never briefly sees it. */
 function resetAppData(): void {
@@ -45,6 +48,7 @@ function resetAppData(): void {
   resetExams();
   resetModes();
   resetCatchUps();
+  resetTasks();
 }
 
 export function App() {
@@ -88,6 +92,7 @@ function AppToaster() {
 function SignedInApp() {
   const { status, error, retry } = useAppData();
   useLiveSync(status === 'ready');
+  useTasksLiveSync();
   useCompletionSync();
   usePermissionChecks();
   useUpdateAutoCheck();
@@ -132,6 +137,8 @@ function SignedInScreens({ status, error, retry }: { status: BootStatus; error: 
           <Route path="/today" element={<TodayPage />} />
           <Route path="/calendar" element={<PhoneOnly><CalendarPage /></PhoneOnly>} />
           <Route path="/more" element={<PhoneOnly><MorePage /></PhoneOnly>} />
+          <Route path="/tasks" element={<TasksPage />} />
+          <Route path="/plan" element={<PlanPage />} />
           <Route path="/exams" element={<ExamsPage />} />
           <Route path="/modes" element={<ModesPage />} />
           <Route path="/stats" element={<StatsPage />} />

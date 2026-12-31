@@ -8,6 +8,7 @@ import { fetchWalletAnchored } from '@/features/passes/passes-api';
 import { loadCheatDays, syncPassWallet } from '@/features/passes/passes-store';
 import { shouldAdoptDeviceTimeZone } from '@/features/settings/device-timezone';
 import { createMissingSettings, loadSettings, saveSettings } from '@/features/settings/settings-store';
+import { loadTasks } from '@/features/tasks/tasks-store';
 import { detectDeviceTimeZone } from '@/lib/zoned-time';
 
 /**
@@ -48,6 +49,7 @@ export async function bootstrap(userId: string): Promise<string | null> {
   // push should already know it.
   // Best effort: the records kept on this device are already in the store.
   void loadMisses();
+  void loadTasks();
   const [cheatDays, events, completions, modes, exams] = await Promise.all([
     loadCheatDays(),
     loadEvents(),
@@ -74,6 +76,7 @@ async function loadExamCompletionsAfter(eventsError: string | null): Promise<voi
  */
 export async function refreshAll(): Promise<string[]> {
   void loadMisses();
+  void loadTasks();
   const results = await Promise.all([
     loadSettings(),
     syncPassWallet(),

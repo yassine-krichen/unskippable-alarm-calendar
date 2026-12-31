@@ -884,3 +884,23 @@ mirror (step 10) and the app code must follow these.
   before v0.4 does not undo a level chosen in the app.
 - **CI runs the migrations against a plain Postgres** with a small stand-in for the Supabase roles and `auth`
   (`supabase/tests/local-setup.sql`), so row level security is tested without any project or secret.
+
+## 2026-12-31: v0.4, phase 2, tasks and planning
+
+- **To-dos and things to buy are one table with a `list` column.** Same fields, same behaviour, one screen component.
+- **A task with a time rings through an ordinary linked alarm** (`events.task_id`) that a database trigger keeps in step. The
+  schedule, both engines and older installed versions need nothing new, and a task made in the app, the CLI or a chat app
+  rings the same way. The triggers run as the caller, so row level security holds inside them.
+- **Done on the alarm finishes the task; "I can't do it" leaves it open**, so it shows as late instead of disappearing.
+- **Late means the time, the day or the deadline has passed.** A task for today without a time is late tomorrow, not tonight.
+- **Quick add understands only clear words** ("tomorrow", "friday", "14:30", "at 9", "for 20m"), shows what it understood before
+  adding, and leaves everything else in the title. Short weekday names count only after "on" or as the last word, so
+  "sun cream" stays something to buy.
+- **Quick add keys on the desktop are T, B and E** (to do, to buy, one-off alarm). Plain keys, ignored while typing or with a
+  dialog open.
+- **Plan my day is a pure function** (`planDay` in core): nearest deadline first, then the person's order, first free stretch that
+  fits, five minute marks. Soft alarms and those hidden from the calendar take no time; a prayer keeps at least 20 minutes.
+  Nothing is written until the button is pressed, and undo leaves alone what was moved or done since.
+- **The desktop layout got a permanent sidebar**, so its page headers have no back arrow any more, and Today works there too.
+- **New tables get their own realtime channel**, subscribed only after a first load worked: one channel naming a table that does
+  not exist yet fails as a whole, and live alarms must not depend on a migration being pushed.

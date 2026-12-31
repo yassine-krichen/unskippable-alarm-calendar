@@ -8,6 +8,7 @@ import type {
   ModeRuleRow,
   PrayerSettings,
   Settings,
+  TaskRow,
 } from '@alarm-calendar/core';
 
 import { removeCompletion, upsertCompletion } from '@/features/completions/completions-store';
@@ -22,6 +23,7 @@ import { removeHabitCompletion, upsertHabitCompletion } from '@/features/habits/
 import { removeRealtimeRow, upsertRealtimeRow } from '@/features/modes/modes-store';
 import type { HabitCompletionRow } from '@/features/habits/habits-api';
 import { loadCheatDays } from '@/features/passes/passes-store';
+import { applyRemoteTask } from '@/features/tasks/tasks-store';
 import { useSettingsStore } from '@/features/settings/settings-store';
 
 /** The part of a Supabase postgres_changes payload the handlers read. */
@@ -132,6 +134,18 @@ export function handleModeActivationChange(payload: ChangePayload): void {
     (row) => hasString(row, 'id') && hasString(row, 'mode_id') && hasString(row, 'starts_at') && hasString(row, 'source'),
     payload
   );
+}
+
+/** tasks: a soft-deleted task leaves the list. Its alarm arrives as a change of `events`. */
+export function handleTaskChange(payload: ChangePayload): void {
+  const id = payload.eventType === 'DELETE' ? payload.old.id : payload.new.id;
+  if (typeof id !== 'string') return;
+  if (payload.eventType === 'DELETE') {
+    applyRemoteTask(id, null);
+    return;
+  }
+  if (!hasString(payload.new, 'title') || !hasString(payload.new, 'list') || !hasString(payload.new, 'updated_at')) return;
+  applyRemoteTask(id, payload.new as unknown as TaskRow);
 }
 
 const PRAYER_NUMBER_KEYS = [

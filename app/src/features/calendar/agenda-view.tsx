@@ -1,4 +1,4 @@
-import type { CalendarHoliday, EventRow, ModeRow, StretchDay } from '@alarm-calendar/core';
+import type { CalendarHoliday, EventRow, ModeRow, StretchDay, TaskRow } from '@alarm-calendar/core';
 import { BellOffIcon, CalendarPlusIcon, EyeOffIcon, PauseIcon } from 'lucide-react';
 import { useMemo } from 'react';
 
@@ -10,6 +10,8 @@ import { DayWeather } from '@/features/weather/day-weather';
 import type { DayForecast } from '@/features/weather/forecast';
 import { NOTE_CLASS } from '@/features/holidays/holiday-events';
 import { HolidayIcon } from '@/features/holidays/holiday-icon';
+import { TaskRowItem } from '@/features/tasks/task-row';
+import { useNow } from '@/hooks/use-now';
 import { addDays, formatDay, formatTimeInZone } from '@/lib/zoned-time';
 
 import { groupByDay, type Occurrence } from './calendar-events';
@@ -31,6 +33,8 @@ interface AgendaViewProps {
   /** Holidays by day (display only), and the days inside a stretch such as Ramadan. */
   holidayDays: ReadonlyMap<string, readonly CalendarHoliday[]>;
   stretchDays: ReadonlyMap<string, StretchDay>;
+  /** Open to-dos on a day without a time. */
+  tasksByDay: ReadonlyMap<string, readonly TaskRow[]>;
   /** An alarm was tapped; `key` is the occurrence's key. */
   onEdit: (eventId: string, key: string) => void;
   onCreate: () => void;
@@ -51,11 +55,13 @@ export function AgendaView({
   modeDays,
   holidayDays,
   stretchDays,
+  tasksByDay,
   onEdit,
   onCreate,
   forecast = [],
 }: AgendaViewProps) {
   const weatherByDay = new Map(forecast.map((item) => [item.day, item]));
+  const now = useNow();
   const eventsById = useMemo(() => new Map(events.map((event) => [event.id, event])), [events]);
   const groups = useMemo(() => groupByDay(occurrences), [occurrences]);
   const groupsByDay = useMemo(() => new Map(groups.map((group) => [group.day, group])), [groups]);
@@ -64,14 +70,14 @@ export function AgendaView({
   for (let offset = 0; offset < days; offset++) {
     const day = addDays(start, offset);
     // Quiet days stay out of the list, except today, cheat days, mode days and holidays, which carry information.
-    if (groupsByDay.has(day) || day === today || cheatDays.has(day) || modeDays.has(day) || holidayDays.has(day)) {
+    if (groupsByDay.has(day) || day === today || cheatDays.has(day) || modeDays.has(day) || holidayDays.has(day) || tasksByDay.has(day)) {
       listedDays.push(day);
     }
   }
 
   if (
     occurrences.length === 0 &&
-    !listedDays.some((day) => cheatDays.has(day) || modeDays.has(day) || holidayDays.has(day))
+    !listedDays.some((day) => cheatDays.has(day) || modeDays.has(day) || holidayDays.has(day) || tasksByDay.has(day))
   ) {
     return (
       <div className="flex flex-col items-start gap-3 px-4 py-10 sm:px-6">
@@ -125,6 +131,13 @@ export function AgendaView({
                       <span className="font-medium">Public holiday</span>
                     ) : null}
                   </li>
+                ))}
+              </ul>
+            ) : null}
+            {tasksByDay.has(day) ? (
+              <ul className="flex flex-col" aria-label="To do">
+                {tasksByDay.get(day)?.map((task) => (
+                  <TaskRowItem key={task.id} task={task} now={now} tz={tz} />
                 ))}
               </ul>
             ) : null}
@@ -188,7 +201,7 @@ export function AgendaView({
                   );
                 })}
               </ul>
-            ) : (
+            ) : tasksByDay.has(day) ? null : (
               <p className="px-2 py-2 text-sm text-muted-foreground">Nothing scheduled.</p>
             )}
           </li>

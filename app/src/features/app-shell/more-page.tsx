@@ -1,4 +1,4 @@
-import { ChevronRightIcon, GraduationCapIcon, InfoIcon, SettingsIcon, ShieldAlertIcon } from 'lucide-react';
+import { ChevronRightIcon, GraduationCapIcon, InfoIcon, SettingsIcon, ShieldAlertIcon, WandSparklesIcon } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router';
@@ -37,7 +37,7 @@ function RowBody({ icon: Icon, label, value }: RowBodyProps) {
   );
 }
 
-/** The fourth tab: the screens that are not part of the day-to-day loop. */
+/** The last tab: the screens that are not part of the day-to-day loop. */
 export function MorePage() {
   const settings = useSettingsStore((state) => state.settings);
   const timeline = useModeTimeline();
@@ -53,6 +53,9 @@ export function MorePage() {
     <div className="mx-auto flex min-h-[calc(100dvh-var(--tab-bar-h,0px))] w-full max-w-2xl flex-col">
       <PageHeader title="More" tabRoot />
       <main className="flex flex-col gap-1 px-2 py-3">
+        <Link to="/plan" className={ROW} onClick={hapticSelection}>
+          <RowBody icon={WandSparklesIcon} label="Plan my day" />
+        </Link>
         <Link to="/exams" className={ROW} onClick={hapticSelection}>
           <RowBody icon={GraduationCapIcon} label="Exams" />
         </Link>
