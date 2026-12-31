@@ -985,3 +985,15 @@ mirror (step 10) and the app code must follow these.
 - **Drawings are inline SVG in the app's own tokens**, all from the logo's vocabulary, animated with CSS transforms and opacity
   only. Every endless movement rests where it starts, so reduced motion simply stops it. No library was added.
 - **The version stays 0.3.0 in this pull request.** Bumping it is the first step of a release (`docs/releasing.md`).
+- **Screenshots of this version are in `docs/screenshots/v0.4/`**, made with invented data, because a pull request made from the
+  command line cannot carry pictures of its own.
+
+## 2026-12-31: v0.4, what the review of the whole change found
+
+- **A clock set back while a choice is open could have kept the alarm silent for hours.** More silence left than a silence can
+  last now means "sound at once", in both engines and in the shared vectors.
+- **The app read `events.agent_key` as if it were always there**, so a project without that migration would have shown no alarms.
+  It is an optional column now, like the newer ones.
+- **The evening reminder is only offered where soft alarms exist.** Before the migrations it would have rung full screen.
+- **The quiet notices of waiting alarms cannot take the Android process down** while something rings.
+- **The list of reasons fits the desktop alarm window**: three columns there, and its top can always be reached by scrolling.

@@ -3113,6 +3113,79 @@
       ]
     },
     {
+      "name": "a clock moved back while deciding does not stretch the silence",
+      "note": "",
+      "start": "2026-03-02T09:00:00.000Z",
+      "settings": {
+        "grace_minutes": 30,
+        "refire_seconds": 120
+      },
+      "info": {
+        "A": {
+          "title": "Wake up",
+          "maxSnoozes": 2,
+          "snoozeMinutes": 5,
+          "level": "hard"
+        }
+      },
+      "occurrences": [
+        {
+          "event": "A",
+          "at": "2026-03-02T09:01:00.000Z"
+        }
+      ],
+      "steps": [
+        {
+          "at": "2026-03-02T09:01:20.000Z",
+          "action": "decide",
+          "open": true,
+          "event": "A",
+          "ringing": [
+            {
+              "event": "A",
+              "at": "2026-03-02T09:01:00.000Z",
+              "title": "Wake up",
+              "snoozesLeft": 2,
+              "snoozeLabel": "Snooze 5 min · 2 left",
+              "noticeShown": false,
+              "quiet": true
+            }
+          ]
+        },
+        {
+          "at": "2026-03-02T07:00:00.000Z",
+          "push": {
+            "info": {
+              "A": {
+                "title": "Wake up",
+                "maxSnoozes": 2,
+                "snoozeMinutes": 5,
+                "level": "hard"
+              }
+            },
+            "occurrences": [
+              {
+                "event": "A",
+                "at": "2026-03-02T09:01:00.000Z"
+              }
+            ]
+          },
+          "ringing": [
+            {
+              "event": "A",
+              "at": "2026-03-02T09:01:00.000Z",
+              "title": "Wake up",
+              "snoozesLeft": 2,
+              "snoozeLabel": "Snooze 5 min · 2 left",
+              "noticeShown": false,
+              "quiet": false,
+              "soundFrom": "2026-03-02T07:00:00.000Z"
+            }
+          ]
+        }
+      ]
+    },
+    {
       "name": "only a skippable alarm can be skipped freely",
       "note": "A is marked fine to skip, B is not: its free skip is refused and it keeps ringing.",
       "start": "2026-03-02T09:00:00.000Z",

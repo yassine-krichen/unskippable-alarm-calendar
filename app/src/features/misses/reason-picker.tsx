@@ -47,26 +47,28 @@ export function ReasonPicker({ prayer, disabled = false, onPick, onOpenOther }: 
   }
 
   return (
-    <div className="grid grid-cols-2 gap-2" role="group" aria-label="Reason">
-      {missReasonsFor(prayer).map((reason) => (
-        <Button
-          key={reason.id}
-          type="button"
-          variant="outline"
-          disabled={disabled}
-          className="h-auto min-h-11 whitespace-normal py-2"
-          onClick={() => {
-            if (reason.id !== 'other') {
-              onPick(reason.id, null);
-              return;
-            }
-            setOther(true);
-            onOpenOther?.();
-          }}
-        >
-          {reason.label}
-        </Button>
-      ))}
+    <div className="@container">
+      <div className="grid grid-cols-2 gap-2 @md:grid-cols-3" role="group" aria-label="Reason">
+        {missReasonsFor(prayer).map((reason) => (
+          <Button
+            key={reason.id}
+            type="button"
+            variant="outline"
+            disabled={disabled}
+            className="h-auto min-h-11 whitespace-normal py-2"
+            onClick={() => {
+              if (reason.id !== 'other') {
+                onPick(reason.id, null);
+                return;
+              }
+              setOther(true);
+              onOpenOther?.();
+            }}
+          >
+            {reason.label}
+          </Button>
+        ))}
+      </div>
     </div>
   );
 }

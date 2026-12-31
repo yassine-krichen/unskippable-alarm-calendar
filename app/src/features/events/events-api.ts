@@ -7,9 +7,9 @@ import { fail, ok, type Result } from '@/lib/result';
 import type { EventWriteInput } from './event-form';
 
 const BASE_COLUMNS =
-  'id, user_id, title, notes, start_at, duration_min, repeat_unit, repeat_interval, repeat_weekdays, ends_at, max_snoozes, snooze_minutes, passable, color, active, created_at, updated_at, kind, prayer, exam_id, exam_role, catch_up_of, show_in_calendar, agent_key';
+  'id, user_id, title, notes, start_at, duration_min, repeat_unit, repeat_interval, repeat_weekdays, ends_at, max_snoozes, snooze_minutes, passable, color, active, created_at, updated_at, kind, prayer, exam_id, exam_role, catch_up_of, show_in_calendar';
 
-const eventColumns = optionalColumnsOf('events', BASE_COLUMNS, EVENT_OPTIONAL_COLUMNS);
+const eventColumns = optionalColumnsOf('events', BASE_COLUMNS, ['agent_key', ...EVENT_OPTIONAL_COLUMNS]);
 
 /** Test hook: forget the columns that were found missing. */
 export function resetEventColumns(): void {

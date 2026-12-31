@@ -7,6 +7,7 @@ import { Field, FieldDescription, FieldLabel } from '@/components/ui/field';
 import { Switch } from '@/components/ui/switch';
 import { saveKeyedEvent } from '@/features/events/events-api';
 import { addEventsToStore, removeEvent, useEventsStore } from '@/features/events/events-store';
+import { useHasColumn } from '@/lib/optional-columns';
 import { zonedDate, zonedParts } from '@/lib/zoned-time';
 
 const DEFAULT_TIME = '21:30';
@@ -18,6 +19,9 @@ const DEFAULT_TIME = '21:30';
 export function ReviewReminder({ settings }: { settings: Settings }) {
   const tz = settings.timezone;
   const reminder = useEventsStore((state) => state.events.find((event) => event.agent_key === REVIEW_REMINDER_KEY)) ?? null;
+  // Before the migrations there is no soft alarm: the reminder would ring full screen every evening.
+  const canBeQuiet = useHasColumn('events', 'alarm_level');
+  const canBeFound = useHasColumn('events', 'agent_key');
   const [saving, setSaving] = useState(false);
   const time = reminder === null ? DEFAULT_TIME : zonedParts(new Date(reminder.start_at), tz).time;
 
@@ -48,6 +52,8 @@ export function ReviewReminder({ settings }: { settings: Settings }) {
     setSaving(false);
     if (result.error !== null) toast.error("Couldn't switch the reminder off. Check your connection and try again.");
   }
+
+  if (!canBeQuiet || !canBeFound) return null;
 
   return (
     <div className="flex flex-col gap-3">

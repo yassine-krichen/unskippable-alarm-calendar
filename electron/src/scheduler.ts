@@ -924,7 +924,10 @@ export class AlarmScheduler {
   private resumeAfterSilence(now: Date): boolean {
     let changed = false;
     for (const state of this.deps.cache.occurrences) {
-      if (state.quietUntil === undefined || Date.parse(state.quietUntil) > now.getTime()) continue;
+      if (state.quietUntil === undefined) continue;
+      const left = Date.parse(state.quietUntil) - now.getTime();
+      // More left than a silence can last means the clock moved back: sound now instead of staying quiet for hours.
+      if (left > 0 && left <= DECISION_SILENCE_MS) continue;
       this.startSound(state, now);
       changed = true;
     }

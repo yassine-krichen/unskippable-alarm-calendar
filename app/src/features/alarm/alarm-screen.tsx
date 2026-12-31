@@ -222,11 +222,11 @@ export function AlarmScreen() {
 
   if (choice !== null && view !== null) {
     return (
-      <main className="dark flex h-dvh flex-col justify-center gap-3 overflow-y-auto border border-white/20 bg-black px-8 py-6 text-white">
+      <main className="dark flex h-dvh flex-col justify-center-safe gap-3 overflow-y-auto border border-white/20 bg-black px-8 py-6 text-white">
         <h1 className="text-center text-2xl font-semibold text-balance">
           {choice === 'later' ? 'Remind me in' : `Why not: ${view.title}?`}
         </h1>
-        <div className="mx-auto flex w-full max-w-sm flex-col gap-3">
+        <div className="mx-auto flex w-full max-w-md flex-col gap-3">
           {choice === 'later' ? (
             view.prayerChoices?.laterMinutes.map((minutes) => (
               <Button

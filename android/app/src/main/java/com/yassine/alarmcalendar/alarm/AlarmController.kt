@@ -32,7 +32,12 @@ object AlarmController {
         AlarmScheduler.scheduleNext(context, runtime.nextTriggerAt())
         updateHorizon(context)
         syncService(context)
-        Notifications.syncWaiting(context, runtime.waiting(), runtime.takeUnannounced(), runtime.settings()?.hideDetails == true)
+        try {
+            Notifications.syncWaiting(context, runtime.waiting(), runtime.takeUnannounced(), runtime.settings()?.hideDetails == true)
+        } catch (e: Exception) {
+            // Quiet notices only: they must never take the process down while an alarm rings.
+            AlarmHost.log("notifications.waiting_failed", mapOf("error" to e.javaClass.simpleName))
+        }
     }
 
     fun done(context: Context, occurrenceId: String) {

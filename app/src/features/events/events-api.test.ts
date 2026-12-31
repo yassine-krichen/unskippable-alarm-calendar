@@ -129,6 +129,17 @@ describe('reading before the group_id migration is pushed', () => {
     expect(String(fake.calls[0]?.payload)).not.toMatch(/group_id/);
   });
 
+  it('does the same for agent_key, so a project without that migration still gets its alarms', async () => {
+    fake.queued['select:events'] = [
+      Promise.resolve({ data: null, error: { code: '42703', message: 'column events.agent_key does not exist' } }),
+    ];
+    fake.responses['select:events'] = { data: [{ id: 'e1' }], error: null };
+
+    expect((await fetchActiveEvents()).data).toEqual([{ id: 'e1' }]);
+    expect(String(fake.calls[1]?.payload)).not.toMatch(/agent_key/);
+    expect(hasColumn('events', 'agent_key')).toBe(false);
+  });
+
   it('also retries the read-back of a write, so a plain alarm still saves', async () => {
     fake.queued['update:events'] = [Promise.resolve(missingColumn)];
     fake.responses['update:events'] = { data: { id: 'e1' }, error: null };

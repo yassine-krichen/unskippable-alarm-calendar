@@ -443,7 +443,8 @@ class EngineCore(
     }
 
     private fun resumeAfterSilence(now: Long): Boolean {
-        val over = state.occurrences.filter { val until = it.quietUntilMs; until != null && until <= now }
+        // More left than a silence can last means the clock moved back: sound now instead of staying quiet for hours.
+        val over = state.occurrences.filter { val until = it.quietUntilMs; until != null && until - now !in 1..AlarmSound.DECISION_SILENCE_MS }
         for (s in over) startSound(s, now)
         return over.isNotEmpty()
     }
