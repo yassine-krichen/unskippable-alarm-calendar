@@ -997,3 +997,6 @@ mirror (step 10) and the app code must follow these.
 - **The evening reminder is only offered where soft alarms exist.** Before the migrations it would have rung full screen.
 - **The quiet notices of waiting alarms cannot take the Android process down** while something rings.
 - **The list of reasons fits the desktop alarm window**: three columns there, and its top can always be reached by scrolling.
+- **The login entry of 0.3.0 is taken over at launch.** Windows notifications need the app to have an id, and Windows keeps the
+  login entry under that id. So after the update the switch in Settings would have read "off" while the old entry still started
+  the app, hidden, and nothing in the app could have removed it.

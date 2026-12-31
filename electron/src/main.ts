@@ -28,6 +28,7 @@ import {
   serveAppFromDisk,
 } from './app-server';
 import { SUPABASE_ORIGIN } from './build-env';
+import { adoptOldLoginItem } from './autostart';
 import { createCachePersister, emptyCache, loadCache, persistWithRetry } from './cache';
 import type { CacheData } from './cache';
 import { CompletionFlusher } from './completion-flusher';
@@ -277,9 +278,9 @@ function startAlarmEngine(): void {
   }
   log('scheduler.started', { events: cache.events.length });
 
+  if (canPersistAutostart) adoptOldLoginItem(app, APP_ID, log);
   applyAutostartDefault(cache, () => persist(cache));
-  // The window exists from launch so the app can sync from Supabase in the background;
-  // an autostarted launch stays in the tray.
+  // The window exists from launch so the app can sync from Supabase in the background.
   mainWindow.warm();
   if (!config.startHidden) mainWindow.open();
 }

@@ -99,7 +99,8 @@ loader for the shared React app (`app/`). See `docs/spec.md` sections 6 and 9.
   with backoff (1 s, 5 s, 30 s, 5 min), then the window is rebuilt (`main-window-recovery.ts`).
 - **Autostart.** The Settings switch calls `setLoginItemSettings` (no `--hidden`, so the window opens). The packaged
   default (on) is applied once on first run; after that the OS entry is the user's. Unpackaged
-  runs only flip an in-memory flag unless `ALARM_AUTOSTART` is set.
+  runs only flip an in-memory flag unless `ALARM_AUTOSTART` is set. The entry 0.3.0 left in Windows, under another name and
+  with `--hidden`, is replaced once at launch (`autostart.ts`).
 
 ## Behaviour to know
 
