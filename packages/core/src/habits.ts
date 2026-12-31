@@ -434,6 +434,28 @@ function completionNear(
   return found;
 }
 
+/**
+ * The records of an alarm that no longer sit on one of its rings, by local day. Changing an alarm's time re-times its
+ * past rings too; a Done from before the change still belongs to the ring of its day. Only for alarms that ring at most
+ * once a day, where the day settles which one is meant.
+ */
+export function recordsByDay<T extends Pick<CompletionRow, 'event_id' | 'occurrence_at'>>(
+  event: Pick<EventRow, 'id' | 'kind' | 'repeat_unit'>,
+  records: Iterable<T>,
+  taken: ReadonlySet<number>,
+  timezone: string
+): Map<string, T> {
+  const byDay = new Map<string, T>();
+  if (eventKindOf(event) !== 'normal' || event.repeat_unit === 'hour' || event.repeat_unit === 'none') return byDay;
+  for (const record of records) {
+    if (record.event_id !== event.id) continue;
+    const ms = instantMs(record.occurrence_at);
+    if (Number.isNaN(ms) || taken.has(ms)) continue;
+    byDay.set(localDateString(new Date(ms), timezone), record);
+  }
+  return byDay;
+}
+
 /** When an alarm can first be judged: not before it was made, nor a prayer before the prayers were switched on. */
 export function scoredSinceMs(event: HabitEvent, settings: HabitSettings): number {
   const createdMs = event.created_at === undefined ? Number.NaN : instantMs(event.created_at);
@@ -480,12 +502,19 @@ export function classifyRings(
   // A prayer is scored by its window and timing instead of grace and snoozes.
   const prayerConfig = eventKindOf(event) === 'prayer' && event.prayer != null ? resolvePrayerConfig(settings) : null;
 
-  return moded.map(({ at, original, paused }): ClassifiedRing => {
-    // A shifted occurrence is matched where it rang, or, for a Done pressed before the shift took effect,
-    // by its original instant.
+  // A shifted occurrence is matched where it rang, or, for a Done pressed before the shift took effect,
+  // by its original instant.
+  const exact =
+    prayerCompletions === null ? moded.map(({ at, original }) => completionNear(event, completions, at.getTime(), original.getTime(), timeline)) : [];
+  const byDay =
+    prayerCompletions === null && exact.includes(undefined)
+      ? recordsByDay(event, completions.values(), new Set(exact.flatMap((row) => (row === undefined ? [] : [instantMs(row.occurrence_at)]))), settings.timezone)
+      : null;
+
+  return moded.map(({ at, original, paused }, index): ClassifiedRing => {
     const completion =
       prayerCompletions === null
-        ? completionNear(event, completions, at.getTime(), original.getTime(), timeline)
+        ? (exact[index] ?? byDay?.get(localDateString(original, settings.timezone)))
         : prayerCompletions.get(prayerDayKey(event, at, settings) ?? '');
     const prayer =
       prayerConfig !== null && event.prayer != null

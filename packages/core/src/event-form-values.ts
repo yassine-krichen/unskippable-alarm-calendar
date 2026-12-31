@@ -43,6 +43,9 @@ export interface EventFormValues {
   alarmLevel: AlarmLevel | null;
   /** "Fine to skip": one tap, no reason, no effect on the score. */
   skippable: boolean;
+  /** The smallest version that still counts ("10 minutes"), '' for none. */
+  minVersion: string;
+  goalId: string | null;
 }
 
 /**
@@ -95,6 +98,8 @@ export function defaultEventFormValues(startDate: string, startTime: string): Ev
     showInCalendar: true,
     alarmLevel: null,
     skippable: false,
+    minVersion: '',
+    goalId: null,
   };
 }
 
@@ -120,6 +125,8 @@ export function eventToFormValues(event: EventRow, tz: string): EventFormValues 
     showInCalendar: event.show_in_calendar ?? true,
     alarmLevel: event.alarm_level ?? null,
     skippable: event.skippable ?? false,
+    minVersion: event.min_version ?? '',
+    goalId: event.goal_id ?? null,
   };
 }
 
@@ -129,6 +136,7 @@ export function eventFormToWriteInput(values: EventFormValues, tz: string): Even
   const weekdays = rule.unit === 'week' ? sortedWeekdays(values.weekdays) : null;
   const startDate = rule.unit === 'week' ? alignStartDate(values.startDate, values.weekdays) : values.startDate;
   const trimmedNotes = values.notes.trim();
+  const minVersion = values.minVersion.trim();
 
   return {
     title: values.title.trim(),
@@ -150,6 +158,8 @@ export function eventFormToWriteInput(values: EventFormValues, tz: string): Even
     show_in_calendar: values.showInCalendar,
     alarm_level: values.alarmLevel,
     skippable: values.skippable,
+    min_version: minVersion === '' ? null : minVersion,
+    goal_id: values.goalId,
   };
 }
 

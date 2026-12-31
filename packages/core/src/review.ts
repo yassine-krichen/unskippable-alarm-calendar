@@ -1,4 +1,16 @@
-import { classifyRings, completionKey, habitRecords, indexCompletions, isHabit, REVIEW_REMINDER_KEY, scoredSinceMs, type HabitSettings, type PrayerTiming } from './habits';
+import {
+  classifyRings,
+  completionKey,
+  habitRecords,
+  indexCompletions,
+  isHabit,
+  recordsByDay,
+  REVIEW_REMINDER_KEY,
+  scoredSinceMs,
+  type HabitCompletion,
+  type HabitSettings,
+  type PrayerTiming,
+} from './habits';
 import { instantMs } from './instant';
 import { SKIPPED_REASON, missReasonLabel, summarizeMisses, type MissCount } from './misses';
 import { buildModeTimeline } from './modes';
@@ -12,9 +24,12 @@ import { addDays, startOfZonedDay, weekdayOfDate, zonedDate } from './wall-time'
  * assistant read it. Pure: the app, the command line and the MCP server say the same thing.
  */
 
+/** What a review reads of a completion: what scoring does, and why it was not all of it. */
+export type ReviewCompletion = HabitCompletion & Partial<Pick<CompletionRow, 'partial_reason'>>;
+
 export interface ReviewData {
   events: readonly EventRow[];
-  completions: readonly CompletionRow[];
+  completions: readonly ReviewCompletion[];
   misses: readonly MissRow[];
   cheatDays: readonly string[];
   settings: HabitSettings;
@@ -40,6 +55,8 @@ export interface ReviewEntry {
   note: string | null;
   /** False for one nobody answered: it counts as missed, but nobody said so. */
   answered: boolean;
+  /** Somebody said how much of it was done, rather than only pressing Done on the alarm. */
+  rated: boolean;
   /** Length of its block in the calendar. */
   minutes: number;
   /** Set for one of the five prayers. */
@@ -71,9 +88,13 @@ export function reviewEntries(data: ReviewData, from: string, to: string, now: D
     } catch {
       continue;
     }
+    const missAt = (ms: number): MissRow | undefined => missByKey.get(completionKey(event.id, ms));
+    const taken = new Set(rings.flatMap((ring) => [ring.at.getTime(), ring.original.getTime()]).filter((ms) => missAt(ms) !== undefined));
+    const missByDay = recordsByDay(event, misses, taken, tz);
     for (const ring of rings) {
-      const done = ring.outcome === 'done' ? (ring.completion as CompletionRow | undefined) : undefined;
-      const miss = done !== undefined ? undefined : (missByKey.get(completionKey(event.id, ring.at.getTime())) ?? missByKey.get(completionKey(event.id, ring.original.getTime())));
+      const done = ring.outcome === 'done' ? (ring.completion as ReviewCompletion | undefined) : undefined;
+      const miss =
+        done !== undefined ? undefined : (missAt(ring.at.getTime()) ?? missAt(ring.original.getTime()) ?? missByDay.get(zonedDate(ring.original, tz)));
       const percent = ring.percent ?? 100;
       const outcome: ReviewOutcome =
         ring.outcome === 'done'
@@ -96,6 +117,7 @@ export function reviewEntries(data: ReviewData, from: string, to: string, now: D
         reason: outcome === 'partial' ? (done?.partial_reason ?? null) : (miss?.reason ?? null),
         note: miss?.note ?? null,
         answered: done !== undefined || miss !== undefined,
+        rated: done?.percent != null,
         minutes: event.duration_min,
         prayer: kind === 'prayer',
         timing: ring.timing ?? null,

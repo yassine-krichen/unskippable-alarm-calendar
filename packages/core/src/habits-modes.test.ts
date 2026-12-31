@@ -202,9 +202,17 @@ describe('habit scoring: a Done at a shifted time after the mode ended', () => {
     expect(stats).toMatchObject({ done: 20, missed: 0 });
   });
 
-  it('without the shift rule the 09:30 Dones are not a match for 10:00', () => {
+  it('counts the 09:30 Dones for their day even without the shift rule, like after changing the time of the alarm', () => {
     const ended = config({ activations: [activation(RAMADAN, '2026-10-01T00:00:00.000Z', '2026-10-20T09:35:00.000Z')] });
     const stats = computeHabitsReport([habit()], doneOn(DATES, GYM, '09:30:00.000Z'), [], SETTINGS, NOW, ended).habits[0]!;
-    expect(stats.done).toBe(0);
+    expect(stats).toMatchObject({ done: 20, missed: 0 });
+  });
+
+  it('never moves a Done to another day, or guesses for an alarm that rings several times a day', () => {
+    const yesterday = doneOn(['2026-10-10'], GYM, '09:30:00.000Z');
+    const stats = computeHabitsReport([habit()], yesterday, [], SETTINGS, NOW).habits[0]!;
+    expect(stats.done).toBe(1);
+    const hourly = computeHabitsReport([habit({ repeat_unit: 'hour', repeat_interval: 6 })], yesterday, [], SETTINGS, NOW).habits[0]!;
+    expect(hourly.done).toBe(0);
   });
 });

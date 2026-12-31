@@ -67,6 +67,12 @@ describe('the evening review', () => {
     expect(reviewEntries(data({ completions: [done(26)], settings }), '2027-01-26', '2027-01-26', NOW)).toHaveLength(1);
   });
 
+  it('keeps the records of an alarm that was moved to another time', () => {
+    const moved = event({ start_at: at(1, '10:00') });
+    const entries = reviewEntries(data({ events: [moved], completions: [done(25)], misses: [miss(26, 'work')] }), '2027-01-25', '2027-01-27', NOW);
+    expect(entries.map((entry) => [entry.outcome, entry.recordAt])).toEqual([['done', at(25)], ['missed', at(26)], ['missed', at(27, '10:00')]]);
+  });
+
   it('leaves its own reminder and what has not rung yet out', () => {
     const events = [event({ start_at: at(1, '20:00') }), event({ id: 'e2', agent_key: REVIEW_REMINDER_KEY })];
     expect(reviewEntries(data({ events }), '2027-01-27', '2027-01-27', NOW)).toEqual([]);
