@@ -956,3 +956,32 @@ mirror (step 10) and the app code must follow these.
   for a reason of time (work, asleep, out), another hour; anything else, half the length. Alarms that must always ring are only
   ever suggested another time. An answered suggestion stays away for three weeks.
 - **Weeks older than four are read from the database when opened**, so the everyday load stays small.
+
+## 2026-12-31: v0.4, phase 5, lock, brand and life
+
+- **The logo is a week drawn as a clock, with today jumped out of line.** Three concepts were built with the logo-design
+  skill's method and compared in `docs/brand/`. Its color, one orange (`--brand`), is the app's only accent: today, what
+  rings, and progress. It is 3.1:1 on white, so it is used for shapes and never for small text.
+- **Every icon comes from one script** (`scripts/generate-icons.mjs`), which replaces the electron one. The Android launcher
+  uses vectors; the template's splash pictures are gone, since the splash screen of the system draws the same vector. The
+  launcher background changed from white to near black.
+- **The lock is a curtain, not a door.** The app stays mounted behind it: the schedule keeps being pushed, answers keep being
+  saved, and a half-written form survives. A CSS rule makes everything but the lock screen unseen and unfocusable, dialogs and
+  toasts included. Unmounting the app would have stopped the schedule sync, and an alarm that does not ring is the worst bug.
+- **A forgotten PIN is recovered without signing out.** Signing out clears the schedule, so anybody holding the phone could
+  have silenced the alarms with it. A sign-in code to the account's address is checked instead, and the address is shown
+  masked.
+- **Any biometric the phone accepts for its own lock screen opens it** (class 2, which is what face unlock is on many
+  phones), with `androidx.biometric` 1.1.0. 1.4.0 is newer; 1.1.0 is the one long in use and asks nothing new of the build.
+- **Hiding details also hides the smallest version** ("Call the clinic" says as much as a title). Pinned in the shared vectors.
+- **Habits are three screens in one tab**: Overview, Habits, Why missed. A habit is one row with its last 14 days; the detail
+  opens on a tap, and beside the list on a wide window. A day counts as partly when only some of its rings, or part of one,
+  were done.
+- **Today starts with the sky**, from the forecast and the sun at the place in Settings, then what wants an answer, then the
+  buttons, then what is still to come. It lists three days; two weeks are one tap away, since the calendar shows them better.
+  What already rang today moved under Earlier today. The wide window has two columns.
+- **Rank ups are told once per device**, compared with the ranks last seen there, and never on the first day or for a first
+  bronze.
+- **Drawings are inline SVG in the app's own tokens**, all from the logo's vocabulary, animated with CSS transforms and opacity
+  only. Every endless movement rests where it starts, so reduced motion simply stops it. No library was added.
+- **The version stays 0.3.0 in this pull request.** Bumping it is the first step of a release (`docs/releasing.md`).

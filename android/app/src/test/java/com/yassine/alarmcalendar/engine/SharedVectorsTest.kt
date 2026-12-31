@@ -90,6 +90,7 @@ class SharedVectorsTest(private val name: String, private val scenario: JSONObje
                         if (row?.has("quiet") == true) append("|quiet=").append(it.quietUntilMs != null)
                         if (row?.has("soundFrom") == true) append("|soundFrom=").append(Instants.format(it.soundFromMs))
                         if (row?.has("shownTitle") == true) append("|shownTitle=").append(it.title)
+                        if (row?.has("shownMinVersion") == true) append("|shownMinVersion=").append(it.minVersion)
                     }
                     "$key|${it.occurrenceAt}|${if (row?.has("shownTitle") == true) row.getString("title") else it.title}|${it.snoozesLeft}|${it.snoozeLabel}|${it.snoozeNotice != null}$choices"
                 }.sorted()
@@ -101,6 +102,7 @@ class SharedVectorsTest(private val name: String, private val scenario: JSONObje
                         if (r.has("quiet")) append("|quiet=").append(r.getBoolean("quiet"))
                         if (r.has("soundFrom")) append("|soundFrom=").append(r.getString("soundFrom"))
                         if (r.has("shownTitle")) append("|shownTitle=").append(r.getString("shownTitle"))
+                        if (r.has("shownMinVersion")) append("|shownMinVersion=").append(r.getString("shownMinVersion"))
                     }
                     "${r.getString("event")}|${r.getString("at")}|${r.getString("title")}|${r.getInt("snoozesLeft")}|${if (r.isNull("snoozeLabel")) null else r.getString("snoozeLabel")}|${r.getBoolean("noticeShown")}$choices"
                 }.sorted()

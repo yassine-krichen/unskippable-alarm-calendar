@@ -21,6 +21,8 @@ import { ExamsPage } from '@/features/exams/exams-page';
 import { GoalsPage } from '@/features/goals/goals-page';
 import { resetGoals } from '@/features/goals/goals-store';
 import { StatsPage } from '@/features/habits/stats-page';
+import { LockGate } from '@/features/lock/lock-gate';
+import { unlock } from '@/features/lock/lock-store';
 import { resetMisses } from '@/features/misses/misses-store';
 import { resetModes } from '@/features/modes/modes-store';
 import { ModesPage } from '@/features/modes/modes-page';
@@ -64,7 +66,10 @@ export function App() {
   useSystemBarsStyle();
   useAndroidBackButton();
   useEffect(() => {
-    if (status === 'signed-out') resetAppData();
+    if (status !== 'signed-out') return;
+    resetAppData();
+    // Nothing to hide here, and the emailed code that comes next says more than a PIN.
+    unlock();
   }, [status]);
 
   return (
@@ -110,6 +115,7 @@ function SignedInApp() {
     <>
       <SignedInScreens status={status} error={error} retry={retry} />
       <PermissionDialog />
+      <LockGate />
     </>
   );
 }

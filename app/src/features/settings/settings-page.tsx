@@ -25,6 +25,8 @@ import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { PageHeader } from '@/features/app-shell/page-header';
 import { signOut } from '@/features/auth/auth-api';
 import { useAuthStore } from '@/features/auth/auth-store';
+import { LockSettings } from '@/features/lock/lock-settings';
+import { removeLock } from '@/features/lock/lock-store';
 import { PermissionsPanel } from '@/features/permissions/permissions-panel';
 import { useUpdateStore } from '@/features/updates/update-store';
 import { useIsPhoneLayout } from '@/hooks/use-media-query';
@@ -141,6 +143,8 @@ export function SettingsPage() {
     const result = await signOut();
     setSigningOut(false);
     if (result.error !== null) toast.error("Couldn't sign out. Check your connection and try again.");
+    // The PIN was this person's; whoever signs in next sets their own.
+    else removeLock();
   }
 
   async function onAutostartChange(next: boolean): Promise<void> {
@@ -392,6 +396,12 @@ export function SettingsPage() {
               </ToggleGroupItem>
             </ToggleGroup>
           </Field>
+        </FieldSet>
+
+        <Separator />
+        <FieldSet>
+          <FieldLegend>Privacy</FieldLegend>
+          <LockSettings />
         </FieldSet>
 
         {platform === 'electron' ? (

@@ -21,6 +21,7 @@ import { useModesStore } from '@/features/modes/modes-store';
 import { usePassesStore } from '@/features/passes/passes-store';
 import { subscribeAppResume } from '@/lib/app-resume';
 import { reportScheduleProblem } from './schedule-problem';
+import { getHideDetails, subscribeHideDetails } from '@/features/lock/lock-store';
 import { getNormalSoundId, getPrayerSoundId, getSoundId, subscribeSoundId } from '@/features/settings/sound-preference';
 import { useSettingsStore } from '@/features/settings/settings-store';
 
@@ -49,6 +50,8 @@ interface ScheduleInputs {
   normalSound: string;
   /** The prayer alarms' own sound on this device, or null when they use `sound`. */
   prayerSound: string | null;
+  /** This device's alarms say "Alarm" instead of the title and notes. */
+  hideDetails: boolean;
 }
 
 function modeConfigOf(inputs: ScheduleInputs): ModeConfig {
@@ -68,7 +71,8 @@ function sameInputs(a: ScheduleInputs, b: ScheduleInputs): boolean {
     a.exams === b.exams &&
     a.sound === b.sound &&
     a.normalSound === b.normalSound &&
-    a.prayerSound === b.prayerSound
+    a.prayerSound === b.prayerSound &&
+    a.hideDetails === b.hideDetails
   );
 }
 
@@ -131,6 +135,7 @@ export function startScheduleSync({
       sound: getSoundId(),
       normalSound: getNormalSoundId(),
       prayerSound: getPrayerSoundId(),
+      hideDetails: getHideDetails(),
     };
   };
 
@@ -165,6 +170,7 @@ export function startScheduleSync({
           sound: inputs.sound,
           levelSounds: { normal: inputs.normalSound },
           ...(inputs.prayerSound === null ? {} : { prayerSound: inputs.prayerSound }),
+          ...(inputs.hideDetails ? { hideDetails: true } : {}),
         },
         completions: inputs.misses.length === 0 ? inputs.completions : [...inputs.completions, ...inputs.misses],
         // No modes at all: no `modes` key, so the payload is what it was before modes existed.
@@ -219,6 +225,7 @@ export function startScheduleSync({
       if (state.exams !== previous.exams) pushSoon();
     }),
     subscribeSoundId(pushSoon),
+    subscribeHideDetails(pushSoon),
   ];
 
   // A window coming to the front is when a long-hidden app is most likely to be stale.

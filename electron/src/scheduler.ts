@@ -1022,7 +1022,7 @@ export class AlarmScheduler {
       soundFrom: state.soundFrom ?? state.occurrenceAt,
       quietUntil: state.quietUntil ?? null,
       ...(isSkippable(state) ? { skippable: true } : {}),
-      ...(state.minVersion === undefined ? {} : { minVersion: state.minVersion }),
+      ...(state.minVersion === undefined ? {} : { minVersion: hidden ? HIDDEN_MIN_VERSION : state.minVersion }),
       occurrenceAt: state.occurrenceAt,
       snoozeLabel: ui.label,
       snoozeNotice: ui.notice,
@@ -1046,6 +1046,9 @@ type AnsweredItem = Pick<OccurrenceState, 'eventId' | 'occurrenceAt' | 'userId' 
 function isSkippable(state: Pick<OccurrenceState, 'level' | 'skippable'>): boolean {
   return state.skippable === true || state.level === 'soft';
 }
+
+/** Stands for the person's own words for it, which say as much as a title. */
+const HIDDEN_MIN_VERSION = 'the smallest version';
 
 /** What is shown instead of a title when the person hides details on the alarm screen. */
 export function hiddenTitle(kind: OccurrenceState['kind']): string {

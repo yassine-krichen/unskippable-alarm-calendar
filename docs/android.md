@@ -133,3 +133,12 @@ none of it. The next `task android:web` replaces the dummy bundle with the real 
     the sheet footers must clear the system bar.
 11. Font scale at 130% and 200% (system Display settings): the tab bar labels, the Today card, the sheet footers and the buttons do not clip.
 12. Haptics: a light tick on a tab change, a success tick when an alarm is saved, a warning tick when one is deleted (needs vibration on).
+13. v0.4, levels: make a soft, a normal and a hard alarm a minute apart. Soft is a notification only; normal starts quietly and takes a
+    minute to full volume, hard takes 30 seconds. Open "I can't do it": the sound stops, and comes back quietly if you walk away.
+14. v0.4, focus: start 25 minutes from Today with a normal and a hard alarm inside it, screen off. Only the hard one rings; the other waits
+    in one list when focus ends, also after a reboot in between.
+15. v0.4, lock: set a PIN and turn on the fingerprint (Settings, Privacy). Force-close and open: the prompt comes up by itself, "Use PIN"
+    leaves the pad. With the app locked, let an alarm ring: it shows over everything and Done works without the PIN, then the app is still
+    locked. The recent apps screen shows no picture of the app. Three wrong PINs make it wait 30 seconds, also after a restart.
+16. v0.4, "Hide titles and notes on alarms": the alarm screen, its reasons and a soft alarm's notification say "Alarm".
+17. v0.4, icons: the launcher icon (also with themed icons on), the splash screen, the status bar icon and the small mark on the widget.

@@ -50,6 +50,7 @@ interface ExpectedRing {
   soundFrom?: string;
   /** What the alarm screen gets as its title; `title` is the engine's own. */
   shownTitle?: string;
+  shownMinVersion?: string;
 }
 
 interface VectorStep {
@@ -222,6 +223,7 @@ describe('shared alarm engine vectors (electron scheduler)', () => {
                 ...(wanted?.quiet === undefined ? {} : { quiet: view?.quietUntil !== null }),
                 ...(wanted?.soundFrom === undefined ? {} : { soundFrom: view?.soundFrom }),
                 ...(wanted?.shownTitle === undefined ? {} : { shownTitle: view?.title }),
+                ...(wanted?.shownMinVersion === undefined ? {} : { shownMinVersion: view?.minVersion }),
               };
             })
             .sort((a, b) => (a.event < b.event ? -1 : 1));

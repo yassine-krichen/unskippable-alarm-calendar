@@ -34,6 +34,9 @@ class EngineCore(
         const val WAITING_RETENTION_MS = Instants.MS_PER_DAY
         const val MAX_MOVE_MINUTES = 24 * 60
 
+        /** Stands for the person's own words for it when details are hidden: they say as much as a title. */
+        private const val HIDDEN_MIN_VERSION = "the smallest version"
+
         /** What is shown instead of a title when the person hides details on the alarm screen. */
         fun hiddenTitle(kind: String?): String = if (kind == "prayer" || kind == "pre_prayer") "Prayer" else "Alarm"
         /** Floor of the grace window, so an on-time alarm that is delivered slightly late still rings. */
@@ -219,7 +222,8 @@ class EngineCore(
             soundFromMs = s.soundFromMs ?: s.occurrenceAtMs,
             quietUntilMs = s.quietUntilMs,
         )
-        return if (schedule?.settings?.hideDetails == true) view.copy(title = hiddenTitle(s.kind), notes = null) else view
+        if (schedule?.settings?.hideDetails != true) return view
+        return view.copy(title = hiddenTitle(s.kind), notes = null, minVersion = s.minVersion?.let { HIDDEN_MIN_VERSION })
     }
 
     private fun choicesOf(s: OccurrenceState, now: Long): AlarmView {

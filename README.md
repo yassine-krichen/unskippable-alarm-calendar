@@ -1,4 +1,5 @@
 <div align="center">
+  <img src="docs/brand/app-tile.svg" alt="" width="96" height="96" />
   <h1>Alarm Calendar</h1>
   <p>(repo: unskippable-alarm-calendar)</p>
   <p>
@@ -27,7 +28,7 @@ It is a single-user app. The Windows build is done; the Android alarm engine is 
 
 **Alarm engine (Electron)** — The scheduler runs in the main process with one timeout aimed at the soonest alarm, a 30 second re-check, and re-evaluation on resume and unlock. Alarms fire with the window closed, the screen asleep and no network.
 
-**Habits and ranks** — Every repeating alarm is a habit scored over its own window (28 days or five of its repeat periods, up to 180) with recent days weighing more, a snooze costing a little and a miss counting double. Bronze to Diamond, streaks and a pooled overall score on the Stats screen, and the rank in the alarm's sheet. The five prayers are one "Prayer" habit (a day counts when all five were prayed). Yearly alarms such as birthdays are not ranked.
+**Habits and ranks** — Every repeating alarm is a habit scored over its own window (28 days or five of its repeat periods, up to 180) with recent days weighing more, a snooze costing a little and a miss counting double. Bronze to Diamond, streaks and a pooled overall score on the Habits screen, with the recent days of each habit at a glance, and the rank in the alarm's sheet. The five prayers are one "Prayer" habit (a day counts when all five were prayed). Yearly alarms such as birthdays are not ranked.
 
 **Birthdays and anniversaries** — A template in the New alarm sheet makes two yearly alarms: a prep alarm 7 days before (the gift ideas as its notes) and a wish alarm on the day. They are edited and deleted as a pair, and have a fixed rose color on the calendar. Exam alarms and revision sessions have a fixed indigo one.
 
@@ -48,6 +49,16 @@ It is a single-user app. The Windows build is done; the Android alarm engine is 
 **Offline-first sync** — The main process caches the schedule in `userData`, queues completions, and flushes them to Supabase with an idempotent upsert. Realtime updates keep other devices current.
 
 **Sign-in by emailed code** — Six-digit OTP through Supabase Auth. No magic links, so there is no redirect to catch inside Electron.
+
+**Calm levels** — Each alarm is soft (a notification), normal (a window that starts quietly) or hard (until you answer). The sound rises slowly and goes quiet while you choose a reason. A focus session holds everything but the hard ones and hands them back as one list.
+
+**To-dos, shopping and day planning** — Two lists with quick add ("Post parcel fri 10:00"), and a planner that fits open to-dos into the free time of a day, with one tap to take it back.
+
+**Reviews and goals** — An evening review that asks about what has no answer yet, partial completion, a weekly review with reasons and time spent, and a few goals that habits and to-dos count towards. Habits that keep failing get one suggestion, never a silent change.
+
+**App lock** — A PIN, or a fingerprint or face on Android, in front of the app. A privacy screen, not encryption; alarms still ring and can be answered. See [docs/lock.md](docs/lock.md).
+
+**Chat apps** — An MCP server on Supabase Edge Functions lets Claude read and change your calendar as you, behind your own sign-in and row-level security. See [docs/mcp.md](docs/mcp.md).
 
 **Tray app** — Closing the window hides to the tray. Quit is disabled while an alarm is ringing or snoozed. Autostart is a Settings switch.
 

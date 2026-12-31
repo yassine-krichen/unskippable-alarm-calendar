@@ -486,6 +486,28 @@
   animation: rank-piece 1.5s ease-out;
 }
 
+/*
+ * The app lock. Everything but the lock screen is unseen, and cannot be clicked, focused or read out, whatever is open
+ * (dialogs, toasts and menus sit in the body too).
+ */
+body[data-locked] > :not([data-lock-screen]),
+body[data-locked] > :not([data-lock-screen]) * {
+  visibility: hidden !important;
+}
+@keyframes pin-shake {
+  20%,
+  60% {
+    transform: translateX(-8px);
+  }
+  40%,
+  80% {
+    transform: translateX(8px);
+  }
+}
+.pin-shake {
+  animation: pin-shake 350ms ease-in-out;
+}
+
 /* A tick: seven small rays around it, once. */
 @keyframes tick-burst {
   from {
