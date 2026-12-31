@@ -20,8 +20,7 @@ export const undo = defineCommand({
     if (!Number.isInteger(steps) || steps < 1 || steps > 50) throw new CliError('usage', '--steps is a whole number from 1 to 50.');
     const store = await rt.openStore();
     const journal = rt.journal();
-    const pending = journal
-      .entries()
+    const pending = (await journal.entries())
       .filter((entry) => entry.undoneAt === undefined && entry.userId === store.userId)
       .slice(-steps)
       .reverse();
@@ -71,7 +70,7 @@ export const history = defineCommand({
   async run({ rt, args, json }) {
     const limit = numberOption(args, 'limit') ?? 20;
     const withOps = booleanOption(args, 'ops') === true;
-    const entries = rt.journal().entries().slice(-limit).reverse();
+    const entries = (await rt.journal().entries()).slice(-limit).reverse();
     const view = entries.map((entry) => ({
       id: entry.id,
       at: entry.at,

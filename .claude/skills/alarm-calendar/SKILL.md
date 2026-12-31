@@ -1,6 +1,6 @@
 ---
 name: alarm-calendar
-description: Read and change the owner's unskippable alarm calendar through the `alarm-cal` CLI. Use whenever the owner wants alarms, routines, workouts, medication, study blocks, exams or birthdays set up, changed, paused or removed in the calendar; wants a document of theirs (a workout plan, a medication schedule, a study timetable, a syllabus) turned into alarms; wants to disable or lower something on sick days, holidays, exam weeks or Ramadan; or asks what rings when, what is scheduled, or how their habits are doing. Also use to undo a calendar change.
+description: Read and change the owner's unskippable alarm calendar through the `alarm-cal` CLI. Use whenever the owner wants alarms, routines, workouts, medication, study blocks, exams or birthdays set up, changed, paused or removed in the calendar; wants a document of theirs (a workout plan, a medication schedule, a study timetable, a syllabus) turned into alarms; wants something on their to-do or shopping list, or their day planned; wants to disable or lower something on sick days, holidays, exam weeks or Ramadan; or asks what rings when, what is scheduled, or how their habits are doing. Also use to undo a calendar change.
 ---
 
 # Alarm calendar
@@ -41,6 +41,9 @@ Applying is idempotent: the same plan twice changes nothing the second time. Re-
 - **Non-passable alarms always ring.** `passable: false` means neither a cheat-day pass nor a mode can silence it. Use it for medication and anything safety-relevant. A `skip` rule on such an alarm does nothing; a `shift` or `shorten` rule still applies.
 - **Be strict by default only where it matters.** Everything else stays passable so the owner can use a pass.
 - **Exams have their own command.** `alarm-cal exams add --title ... --date ... --difficulty hard` plans the exam alarm and the revision sessions the way the app does. Do not hand-build those alarms in a plan. Exam mode switches itself on `exam_mode_days_before` days ahead.
+- **Several exams at once:** write them to a JSON file and run `alarm-cal exams timetable exams.json`, show the owner what it says, then run it again with `--apply`. It adds every exam with its revision and puts Exam mode on from a week before the first (`leadInDays`) through the last.
+- **To-dos are not alarms.** Something to do once, or to buy, is `alarm-cal tasks add "Parcel tomorrow 14:30"` (`--list buy` for shopping). With a time it rings by itself; do not make an alarm for it as well, and change the task, not its alarm.
+- **Planning a day:** `alarm-cal day plan` shows where the open to-dos fit around prayers and alarms. Show it, then `--apply` when the owner agrees. Give to-dos a `--duration` first, or each counts as 30 minutes.
 - **Birthdays and anniversaries** follow the app's template: two yearly alarms, a prep alarm 7 days before titled `Prep for <Name>'s birthday` (gift ideas in the notes) and a wish alarm on the day titled `Wish <Name> a happy birthday`, both at 09:00 unless told otherwise. See `references/birthdays.plan.json`. Pairs made by the CLI are two plain yearly alarms; the app cannot edit them together as it does its own template pairs, so mention that and manage both from the plan.
 - **Never touch secrets.** Do not read `app/.env`, and never ask for or use a Supabase secret or service-role key. The CLI uses the publishable key and the owner's own sign-in.
 - **No hype in alarm text.** Titles say what to do; notes carry the details from the document.

@@ -2,7 +2,7 @@
 
 `alarm-cal` lets an agent (or you) read and change the calendar from a terminal: list and edit alarms, switch modes, plan exams, change settings, and apply a whole routine from one declarative file. The goal is that an agent can read a document of yours (a workout programme, a medication schedule, a study timetable), decide how it should sit in the calendar, and do the tedious translating. It also handles "I am sick today": pause or lower the routine for the day, and revert it.
 
-Source: `cli/` (package `@alarm-calendar/cli`, TypeScript, bundled by esbuild into one file, `cli/dist/alarm-cal.cjs`). It reuses `packages/core` for recurrence, modes, exam planning and validation, so it writes exactly the rows the app would. The Claude Code skill that teaches an agent to use it is `.claude/skills/alarm-calendar/`.
+Source: `cli/` (package `@alarm-calendar/cli`, TypeScript, bundled by esbuild into one file, `cli/dist/alarm-cal.cjs`). It reuses `packages/core` for recurrence, modes, exam planning and validation, so it writes exactly the rows the app would. The Claude Code skill that teaches an agent to use it is `.claude/skills/alarm-calendar/`. Chat apps that cannot run a command reach the same code through the hosted server in [mcp.md](mcp.md).
 
 ## One-time setup (owner)
 
@@ -31,11 +31,12 @@ See `alarm-cal help` or `.claude/skills/alarm-calendar/references/commands.md`. 
 ```
 login | logout | whoami | config show|set|unset
 events list|get|add|update|disable|enable      occurrences      stats      passes
+tasks list|add|update|done|reopen|remove         day plan [day] [--apply]
 prayers [--date D] [--days n]                   qada list | qada done <prayer> --date D
 modes list | modes rule set | modes switch | modes normal | modes range add|remove
-exams list|add|update|remove                    settings get|set
+exams list|add|update|remove|timetable          settings get|set
 plan check|diff|apply <file|->                  undo [--steps n]      history
-help [--json]                                   schema [plan|commands]
+help [--json]                                   schema [plan|timetable|commands]
 ```
 
 Examples:
@@ -48,6 +49,10 @@ alarm-cal modes rule set sick workout/push-day skip      # paused on sick days
 alarm-cal modes switch sick --since today --until 2026-11-12
 alarm-cal modes normal
 alarm-cal exams add --title "Maths final" --date 2026-12-10 --difficulty hard --key exams/maths
+alarm-cal tasks add "Parcel tomorrow 14:30 for 20m"      # rings then; without a time it only waits on the list
+alarm-cal tasks add --list buy "Oat milk"
+alarm-cal day plan --apply                              # to-dos into today's free time
+alarm-cal exams timetable exams.json --apply            # many exams, revision and Exam mode in one go
 alarm-cal settings set grace_minutes 15
 alarm-cal prayers --date 2026-11-09 --json               # each prayer's time, window end and status
 alarm-cal qada list --json                               # missed prayers of the last 28 days
@@ -82,6 +87,28 @@ A plan is a JSON file: a `namespace`, `prune`, and items keyed by agent key (`wo
 
 Full field reference: `.claude/skills/alarm-calendar/references/plan-format.md`. Ready-made plans: `references/workout.plan.json`, `medication.plan.json`, `study.plan.json`, `birthdays.plan.json` (all of them are applied to an empty calendar in the tests).
 
+## Tasks and planning a day
+
+`tasks add` reads a day, a time and a length from the text ("Parcel tomorrow 14:30 for 20m"), as quick add in the app does; flags win over the text, and `--exact` keeps the text as it is. A task with a time gets an alarm that the database keeps in step, so change the task and not that alarm (`events update` refuses and names the task). `tasks remove` is soft, like everything else.
+
+`day plan [yyyy-MM-dd]` puts to-dos into the free time of a day around prayers and alarms, nearest deadline first. It takes the to-dos meant for that day, late ones and those due by then, or the ones named with `--tasks`. `--from`, `--to` and `--break` set the hours. It shows the plan; `--apply` writes it as one change.
+
+## An exam calendar in one go
+
+`exams timetable <file>` takes a JSON file and shows what it would do; `--apply` writes it as one change that one `undo` takes back.
+
+```json
+{
+  "leadInDays": 7,
+  "exams": [
+    { "title": "Algebra", "date": "2027-03-01", "time": "09:00", "difficulty": "hard" },
+    { "title": "History", "date": "2027-03-05", "time": "14:00" }
+  ]
+}
+```
+
+Each exam gets its alarm and revision sessions as `exams add` makes them. Sessions of different exams that would ring together are put one after another. Exam mode goes on `leadInDays` (default 7) before the first exam and stays through the last; the setting `exam_mode_days_before` comes down to the same number when it is higher, because each exam also switches the mode on by itself. An exam already there with the same name and day is left alone, so a corrected file can be sent again. All fields: `alarm-cal schema timetable`.
+
 ## Prayers and qada
 
 Dates are prayer-days: `prayers --date`, the `prayer_day` field of `prayers` and `qada list`, and `qada done --date` all use the day a prayer belongs to, so an Isha pushed past local midnight by an offset is listed with, and recorded for, the evening before (its clock time is in `at`).
@@ -90,7 +117,7 @@ Dates are prayer-days: `prayers --date`, the `prayer_day` field of `prayers` and
 
 ## Limits
 
-- Plans cover alarms and their mode rules. Exams, modes' ranges and settings have their own commands. Custom modes cannot be created from the CLI (rules can name one that exists).
+- Plans cover alarms and their mode rules. Exams, tasks, modes' ranges and settings have their own commands. Custom modes cannot be created from the CLI (rules can name one that exists).
 - An alarm made by an agent birthday template is two plain yearly alarms (no `group_id`), so the app edits them separately.
 - `passes` reads the wallet row; a weekly grant shows up after the app next syncs.
 - `qada done` is the one command that writes a completion; it never edits or deletes an existing one except by undoing its own row.

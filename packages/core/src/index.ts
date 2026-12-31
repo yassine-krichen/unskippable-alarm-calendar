@@ -18,6 +18,7 @@ export * from './event-colors';
 export * from './repeat-presets';
 export * from './event-form-values';
 export * from './exam-plan';
+export * from './exam-timetable';
 export * from './settings-columns';
 export { instantMs } from './instant';
 export * from './schedule';

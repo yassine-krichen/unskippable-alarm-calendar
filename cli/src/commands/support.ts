@@ -2,8 +2,8 @@ import { eventKindOf, nextOccurrence, type EventRow, type ExamRow, type Settings
 
 import { stringOption, type ParsedArgs } from '../args';
 import { CliError } from '../errors';
-import { describeEventRow, type FriendlyEvent } from '../events/event-spec';
-import type { JournalEntry } from '../journal/journal';
+import { AGENT_KEY_PATTERN, describeEventRow, type FriendlyEvent } from '../events/event-spec';
+import type { ChangeLog, JournalEntry } from '../journal/change-log';
 import { Recorder } from '../journal/recorder';
 import { viewInstant, type InstantView } from '../output/time-format';
 import type { Runtime } from '../runtime';
@@ -35,7 +35,13 @@ export function findByRef<T extends { id: string; agent_key?: string | null }>(r
     if (byPrefix.length === 1) return byPrefix[0] as T;
     if (byPrefix.length > 1) throw new CliError('ambiguous', `The id prefix "${ref}" matches ${byPrefix.length} ${what}s; give more characters.`);
   }
-  throw new CliError('not_found', `No ${what} with id or agent key "${ref}".`, `List them with \`alarm-cal ${what === 'exam' ? 'exams' : 'events'} list --all\`.`);
+  throw new CliError('not_found', `No ${what} with id or agent key "${ref}".`, `List them with \`alarm-cal ${what === 'exam' ? 'exams' : what === 'task' ? 'tasks' : 'events'} list${what === 'task' ? '' : ' --all'}\`.`);
+}
+
+export function assertKey(key: string): void {
+  if (!AGENT_KEY_PATTERN.test(key)) {
+    throw new CliError('invalid_input', `The key "${key}" is not valid.`, 'Use lowercase letters, digits and / _ . - (max 100 characters), like workout/push-day.');
+  }
 }
 
 /** `--key-prefix`: an empty one would match every alarm, which is never what was meant. */
@@ -45,6 +51,16 @@ export function keyPrefixOption(args: ParsedArgs): string | undefined {
     throw new CliError('invalid_input', '--key-prefix must not be empty: it would match every alarm.', 'Give a prefix like workout/.');
   }
   return prefix;
+}
+
+/** An alarm made by a to-do follows it: the database rewrites it whenever the to-do changes, so editing it alone would not last. */
+export function assertNotTaskAlarm(event: EventRow): void {
+  if (event.task_id == null) return;
+  throw new CliError(
+    'invalid_input',
+    `"${event.title}" is the alarm of a to-do, so change the to-do and the alarm follows.`,
+    `Use \`alarm-cal tasks update ${event.task_id}\`.`
+  );
 }
 
 export function findEventRef(events: readonly EventRow[], ref: string): EventRow {
@@ -72,6 +88,8 @@ export interface EventView {
   exam_id: string | null;
   exam_role: string | null;
   group_id: string | null;
+  /** Set when a to-do made this alarm. */
+  task_id: string | null;
   created_at: string | undefined;
   updated_at: string;
 }
@@ -97,6 +115,7 @@ export function eventView(event: EventRow, tz: string, now: Date): EventView {
     exam_id: event.exam_id ?? null,
     exam_role: event.exam_role ?? null,
     group_id: event.group_id ?? null,
+    task_id: event.task_id ?? null,
     created_at: event.created_at,
     updated_at: event.updated_at,
   };
@@ -129,13 +148,15 @@ export async function journalled<T>(
   store: Store,
   fn: (recorder: Recorder) => Promise<WriteOutcome<T>>
 ): Promise<JournalledResult<T>> {
+  const journal: ChangeLog = rt.journal();
+  await journal.ready?.();
   const recorder = new Recorder(store);
   let outcome: WriteOutcome<T>;
   try {
     outcome = await fn(recorder);
   } catch (error) {
     if (recorder.ops.length > 0) {
-      const entry = await rt.journal().append({
+      const entry = await journal.append({
         at: rt.now().toISOString(),
         userId: store.userId,
         command: rt.commandLine,
@@ -149,7 +170,7 @@ export async function journalled<T>(
     throw error;
   }
   if (recorder.ops.length === 0) return { value: outcome.value, changes: outcome.changes, entry: null };
-  const entry = await rt.journal().append({
+  const entry = await journal.append({
     at: rt.now().toISOString(),
     userId: store.userId,
     command: rt.commandLine,

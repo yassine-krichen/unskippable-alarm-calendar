@@ -10,12 +10,15 @@ import type {
   ModeRow,
   ModeRuleRow,
   Settings,
+  TaskRow,
+  TaskWriteInput,
 } from '@alarm-calendar/core';
 import {
   COMPLETION_OPTIONAL_COLUMNS,
   EVENT_OPTIONAL_COLUMNS,
   OptionalColumns,
   SETTINGS_COLUMNS,
+  TASK_COLUMNS,
   WRITABLE_SETTINGS_COLUMNS,
 } from '@alarm-calendar/core';
 import type { PostgrestError, SupabaseClient } from '@supabase/supabase-js';
@@ -50,6 +53,13 @@ export function toCliError(error: Pick<PostgrestError, 'message' | 'code'>): Cli
       'migration_missing',
       'The database does not have the agent_key column yet.',
       'The owner has to push the agent_keys migration (supabase db push); the tool cannot do that.'
+    );
+  }
+  if (code === 'PGRST205' || code === '42P01') {
+    return new CliError(
+      'migration_missing',
+      'The database does not have that table yet.',
+      'The owner has to push the migrations (supabase db push); the tool cannot do that.'
     );
   }
   if (code === '23505') {
@@ -160,6 +170,34 @@ export class SupabaseStore implements Store {
     );
     check(error);
     if (data === null) throw new CliError('not_found', `No alarm with id ${id}.`);
+    return data;
+  }
+
+  listTasks(): Promise<TaskRow[]> {
+    return this.all<TaskRow>(
+      (from, to) =>
+        this.client
+          .from('tasks')
+          .select(TASK_COLUMNS)
+          .order('created_at', { ascending: true })
+          .order('id', { ascending: true })
+          .range(from, to)
+          .overrideTypes<TaskRow[], { merge: false }>(),
+      'tasks'
+    );
+  }
+
+  async insertTasks(inputs: TaskWriteInput[]): Promise<TaskRow[]> {
+    if (inputs.length === 0) return [];
+    const { data, error } = await this.client.from('tasks').insert(inputs).select(TASK_COLUMNS).overrideTypes<TaskRow[], { merge: false }>();
+    check(error);
+    return data ?? [];
+  }
+
+  async updateTask(id: string, patch: TaskWriteInput): Promise<TaskRow> {
+    const { data, error } = await this.client.from('tasks').update(patch).eq('id', id).select(TASK_COLUMNS).maybeSingle<TaskRow>();
+    check(error);
+    if (data === null) throw new CliError('not_found', `No task with id ${id}.`);
     return data;
   }
 

@@ -1,7 +1,8 @@
 import { login, logout, whoami, configShow, configSet, configUnset } from './auth-commands';
 import type { CommandDef } from './command';
 import { eventsAdd, eventsDisable, eventsEnable, eventsGet, eventsList, eventsUpdate } from './event-commands';
-import { examsAdd, examsRemove, examsUpdate } from './exam-commands';
+import { dayPlan } from './day-commands';
+import { examsAdd, examsRemove, examsTimetable, examsUpdate } from './exam-commands';
 import { help, schema } from './help-commands';
 import { history, undo } from './journal-commands';
 import { modesNormal, modesRangeAdd, modesRangeRemove, modesRuleSet, modesSwitch } from './mode-commands';
@@ -9,6 +10,7 @@ import { planApply, planCheck, planDiff } from './plan-commands';
 import { prayers, qadaDone, qadaList } from './prayer-commands';
 import { examsList, modesList, occurrences, passes, settingsGet, stats } from './read-commands';
 import { settingsSet } from './settings-commands';
+import { tasksAdd, tasksDone, tasksList, tasksRemove, tasksReopen, tasksUpdate } from './task-commands';
 
 let cached: CommandDef[] | undefined;
 
@@ -28,6 +30,13 @@ export function allCommands(): CommandDef[] {
     eventsDisable,
     eventsEnable,
     occurrences,
+    tasksList,
+    tasksAdd,
+    tasksUpdate,
+    tasksDone,
+    tasksReopen,
+    tasksRemove,
+    dayPlan,
     modesList,
     modesRuleSet,
     modesSwitch,
@@ -38,6 +47,7 @@ export function allCommands(): CommandDef[] {
     examsAdd,
     examsUpdate,
     examsRemove,
+    examsTimetable,
     settingsGet,
     settingsSet,
     stats,

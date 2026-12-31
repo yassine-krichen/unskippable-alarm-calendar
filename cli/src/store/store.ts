@@ -10,6 +10,8 @@ import type {
   ModeRow,
   ModeRuleRow,
   Settings,
+  TaskRow,
+  TaskWriteInput,
 } from '@alarm-calendar/core';
 
 /** The columns an alarm update may touch (everything but identity and the database's own columns). */
@@ -54,6 +56,11 @@ export interface Store {
   listEvents(): Promise<EventRow[]>;
   insertEvents(inputs: EventWriteInput[]): Promise<EventRow[]>;
   updateEvent(id: string, patch: EventPatch): Promise<EventRow>;
+
+  /** To-dos and things to buy, done and deleted (active = false) ones included. A task with a time has an alarm the database keeps in step. */
+  listTasks(): Promise<TaskRow[]>;
+  insertTasks(inputs: TaskWriteInput[]): Promise<TaskRow[]>;
+  updateTask(id: string, patch: TaskWriteInput): Promise<TaskRow>;
 
   listExams(): Promise<ExamRow[]>;
   insertExam(input: ExamWriteInput): Promise<ExamRow>;

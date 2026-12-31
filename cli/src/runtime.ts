@@ -5,6 +5,7 @@ import { createInterface } from 'node:readline';
 import { AuthService } from './auth/auth-service';
 import { resolveConfigPaths, type ConfigPaths } from './config/paths';
 import { CliError } from './errors';
+import type { ChangeLog } from './journal/change-log';
 import { Journal } from './journal/journal';
 import type { Store } from './store/store';
 
@@ -34,7 +35,7 @@ export interface Runtime {
   commandLine: string;
   auth(): AuthService;
   openStore(): Promise<Store>;
-  journal(): Journal;
+  journal(): ChangeLog;
 }
 
 export interface RuntimeOptions {

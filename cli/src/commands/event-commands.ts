@@ -3,7 +3,6 @@ import type { EventRow } from '@alarm-calendar/core';
 import { booleanOption, numberOption, stringOption, type OptionSpec, type ParsedArgs } from '../args';
 import { CliError } from '../errors';
 import {
-  AGENT_KEY_PATTERN,
   changedColumns,
   describeEventRow,
   diffFriendly,
@@ -20,6 +19,8 @@ import type { EventPatch } from '../store/store';
 
 import { defineCommand } from './command';
 import {
+  assertKey,
+  assertNotTaskAlarm,
   eventView,
   findEventRef,
   isUserAlarm,
@@ -140,12 +141,6 @@ function validateSpec(spec: SpecInput): EventSpec {
     throw new CliError('invalid_input', problems.join('; '));
   }
   return parsed.data;
-}
-
-function assertKey(key: string): void {
-  if (!AGENT_KEY_PATTERN.test(key)) {
-    throw new CliError('invalid_input', `The key "${key}" is not valid.`, 'Use lowercase letters, digits and / _ . - (max 100 characters), like workout/push-day.');
-  }
 }
 
 function formatValue(value: unknown): string {
@@ -288,6 +283,7 @@ export const eventsUpdate = defineCommand({
     const events = await store.listEvents();
     const existing = findEventRef(events, ref);
     if (!isUserAlarm(existing)) throw new CliError('invalid_input', 'Prayer alarms are managed in settings, not here.', 'See `alarm-cal settings get`.');
+    assertNotTaskAlarm(existing);
     const flags = specFromFlags(args);
     const key = stringOption(args, 'key');
     if (key !== undefined) {
@@ -346,6 +342,7 @@ function switchCommand(name: 'disable' | 'enable') {
       }
       for (const event of targets.values()) {
         if (!isUserAlarm(event)) throw new CliError('invalid_input', 'Prayer alarms are managed in settings, not here.');
+        assertNotTaskAlarm(event);
       }
       const toChange = [...targets.values()].filter((event) => event.active !== active);
       const result = await journalled(rt, store, async (recorder) => {

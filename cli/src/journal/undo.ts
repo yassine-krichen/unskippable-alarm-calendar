@@ -3,7 +3,7 @@ import type { ModeActivationRow, ModeRuleRow } from '@alarm-calendar/core';
 import { CliError } from '../errors';
 import type { RuleValues, Store } from '../store/store';
 
-import type { JournalEntry, JournalOp } from './journal';
+import type { JournalEntry, JournalOp } from './change-log';
 
 const EVENT_RESTORE_COLUMNS = [
   'title',
@@ -23,6 +23,19 @@ const EVENT_RESTORE_COLUMNS = [
   'alarm_level',
   'skippable',
   'agent_key',
+] as const;
+
+const TASK_RESTORE_COLUMNS = [
+  'list',
+  'title',
+  'notes',
+  'scheduled_on',
+  'scheduled_at',
+  'alarm_level',
+  'duration_min',
+  'deadline_at',
+  'done_at',
+  'active',
 ] as const;
 
 const EXAM_RESTORE_COLUMNS = ['title', 'exam_at', 'difficulty', 'notes', 'active', 'agent_key'] as const;
@@ -54,6 +67,14 @@ async function alreadyThere(insert: () => Promise<void>): Promise<boolean> {
 async function revertOp(store: Store, op: JournalOp): Promise<string> {
   const before = op.before;
   switch (op.table) {
+    case 'tasks': {
+      if (op.kind === 'insert' || before === null) {
+        await store.updateTask(op.id, { active: false });
+        return 'deleted the task that was added';
+      }
+      await store.updateTask(op.id, pick(before, TASK_RESTORE_COLUMNS));
+      return 'restored the task';
+    }
     case 'events':
     case 'exams': {
       const restore = op.table === 'events' ? EVENT_RESTORE_COLUMNS : EXAM_RESTORE_COLUMNS;
@@ -125,7 +146,8 @@ async function revertOp(store: Store, op: JournalOp): Promise<string> {
 
 type RowLike = Record<string, unknown>;
 
-const RESTORED_FIELDS: Record<'events' | 'exams' | 'mode_rules' | 'mode_activations' | 'completions', readonly string[]> = {
+const RESTORED_FIELDS: Record<'tasks' | 'events' | 'exams' | 'mode_rules' | 'mode_activations' | 'completions', readonly string[]> = {
+  tasks: TASK_RESTORE_COLUMNS,
   events: EVENT_RESTORE_COLUMNS,
   exams: EXAM_RESTORE_COLUMNS,
   completions: ['status', 'snoozes_used', 'done_at'],
@@ -140,6 +162,7 @@ function describeOp(op: JournalOp): string {
   const row = op.after ?? op.before;
   const name = row !== null && typeof row['title'] === 'string' ? ` "${row['title']}"` : '';
   const label: Record<JournalOp['table'], string> = {
+    tasks: 'task',
     events: 'alarm',
     exams: 'exam',
     mode_rules: 'mode rule',
@@ -193,6 +216,8 @@ export async function findUndoConflicts(store: Store, entry: JournalEntry, cover
     }
     const rows = (await once<unknown[]>(op.table, async (): Promise<unknown[]> => {
       switch (op.table) {
+        case 'tasks':
+          return store.listTasks();
         case 'events':
           return store.listEvents();
         case 'exams':
@@ -222,10 +247,11 @@ export async function findUndoConflicts(store: Store, entry: JournalEntry, cover
       conflicts.push(`${describeOp(op)} no longer exists`);
       continue;
     }
+    // Undoing a later change moves updated_at too, so a row that holds exactly what this change left is untouched
+    // whatever its updated_at says. Otherwise two undos in a row would stop at the second.
     const unchanged =
-      current['updated_at'] !== undefined && after['updated_at'] !== undefined
-        ? sameInstant(current['updated_at'], after['updated_at'])
-        : RESTORED_FIELDS[op.table].every((field) => sameValue(current[field], after[field]));
+      (current['updated_at'] !== undefined && after['updated_at'] !== undefined && sameInstant(current['updated_at'], after['updated_at'])) ||
+      RESTORED_FIELDS[op.table].every((field) => sameValue(current[field], after[field]));
     if (!unchanged) conflicts.push(`${describeOp(op)} was changed after this change`);
   }
   return { conflicts, keys: new Set(lastByKey.keys()) };

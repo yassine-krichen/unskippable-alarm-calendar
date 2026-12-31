@@ -1,10 +1,13 @@
 import { WRITABLE_SETTINGS_COLUMNS } from '@alarm-calendar/core';
 
+import { z } from 'zod';
+
 import { CliError, EXIT_CODE_MEANINGS } from '../errors';
 import { planJsonSchema } from '../plan/plan-schema';
 import { TOOL_VERSION } from '../version';
 
 import { defineCommand, type CommandDef } from './command';
+import { timetableSchema } from './exam-commands';
 import { allCommands } from './registry';
 
 const GLOBAL_OPTIONS = [
@@ -18,6 +21,7 @@ const NOTES = [
   'Writes apply immediately and each records an undo entry: `alarm-cal undo` reverts the last one, `alarm-cal history` lists them. Deleting is switching off (active=false).',
   'Alarms are found by id, an 8+ character id prefix, or agent key (like workout/push-day). Prayer alarms are managed with `settings set` and are never created here.',
   'Prefer `plan apply` for anything with more than one alarm: it is idempotent, so running it twice changes nothing the second time.',
+  '`day plan` and `exams timetable` show what they would do; add --apply to write it.',
   'A non-passable alarm (--no-passable, or passable false) is never paused by a mode or a cheat day; use it for medication.',
   'Sign-in is two steps for agents: `login --email X` sends a code, `login --email X --code N` verifies it. The session then refreshes itself.',
 ];
@@ -54,6 +58,7 @@ export function buildSpec(commands: readonly CommandDef[]): Record<string, unkno
     writable_settings: [...WRITABLE_SETTINGS_COLUMNS, 'prayers_enabled'],
     commands: commands.map(describeCommand),
     plan_schema: planJsonSchema(),
+    timetable_schema: z.toJSONSchema(timetableSchema, { io: 'input', target: 'draft-2020-12' }),
   };
 }
 
@@ -106,7 +111,7 @@ export const help = defineCommand({
 export const schema = defineCommand({
   path: ['schema'],
   summary: 'Print the machine-readable description: commands, options, exit codes and the plan JSON Schema (always JSON).',
-  positionals: [{ name: 'part', description: '"plan" for only the plan JSON Schema, "commands" for only the commands. Default: everything.' }],
+  positionals: [{ name: 'part', description: '"plan" for only the plan JSON Schema, "timetable" for the exam timetable, "commands" for only the commands. Default: everything.' }],
   writes: false,
   needsLogin: false,
   alwaysJson: true,
@@ -114,8 +119,9 @@ export const schema = defineCommand({
     const part = args.positionals[0];
     const spec = buildSpec(allCommands());
     if (part === 'plan') return { data: spec['plan_schema'] as Record<string, unknown>, text: '' };
+    if (part === 'timetable') return { data: spec['timetable_schema'] as Record<string, unknown>, text: '' };
     if (part === 'commands') return { data: { commands: spec['commands'] }, text: '' };
-    if (part !== undefined) throw new CliError('usage', 'schema takes "plan", "commands" or nothing.');
+    if (part !== undefined) throw new CliError('usage', 'schema takes "plan", "timetable", "commands" or nothing.');
     return { data: spec, text: '' };
   },
 });

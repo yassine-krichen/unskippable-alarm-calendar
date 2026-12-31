@@ -1,5 +1,3 @@
-import { randomUUID } from 'node:crypto';
-
 import { WRITABLE_SETTINGS_COLUMNS } from '@alarm-calendar/core';
 import type {
   CompletionRow,
@@ -12,16 +10,25 @@ import type {
   ModeRow,
   ModeRuleRow,
   Settings,
+  TaskRow,
+  TaskWriteInput,
 } from '@alarm-calendar/core';
 
-import { CliError } from '../src/errors';
-import type { EventPatch, ExamPatch, ManualSwitchRequest, RuleValues, Store, WalletView } from '../src/store/store';
+import { CliError } from '../errors';
+
+import type { EventPatch, ExamPatch, ManualSwitchRequest, RuleValues, Store, WalletView } from './store';
 
 const KEY = /^[a-z0-9][a-z0-9/_.-]{0,99}$/;
 
-/** An in-memory twin of the database rules the CLI depends on: unique agent keys, one rule per (mode, alarm), the manual-switch RPC. */
+const randomUUID = (): string => globalThis.crypto.randomUUID();
+
+/**
+ * An in-memory twin of the database rules the commands depend on: unique agent keys, one rule per (mode, alarm), the
+ * manual-switch RPC. Tests run on it, and PreviewStore uses it to show what a command would do without writing.
+ */
 export class MemoryStore implements Store {
-  readonly userId = '00000000-0000-0000-0000-0000000000aa';
+  readonly userId: string;
+  tasks: TaskRow[] = [];
   events: EventRow[] = [];
   exams: ExamRow[] = [];
   modes: ModeRow[] = [];
@@ -37,8 +44,10 @@ export class MemoryStore implements Store {
 
   constructor(
     private readonly clock: () => Date,
-    timezone = 'Africa/Tunis'
+    timezone = 'Africa/Tunis',
+    userId = '00000000-0000-0000-0000-0000000000aa'
   ) {
+    this.userId = userId;
     this.settings = {
       user_id: this.userId,
       timezone,
@@ -121,6 +130,44 @@ export class MemoryStore implements Store {
     const row = this.events.find((event) => event.id === id);
     if (row === undefined) throw new CliError('not_found', `No alarm with id ${id}.`);
     if (patch.agent_key !== undefined) this.checkKey(patch.agent_key, id);
+    Object.assign(row, patch, { updated_at: this.stamp() });
+    return structuredClone(row);
+  }
+
+  async listTasks(): Promise<TaskRow[]> {
+    return structuredClone(this.tasks);
+  }
+
+  async insertTasks(inputs: TaskWriteInput[]): Promise<TaskRow[]> {
+    this.writes += 1;
+    const created = inputs.map((input): TaskRow => {
+      if ((input.title ?? '').trim() === '') throw new CliError('invalid_input', 'title');
+      return {
+        list: 'todo',
+        title: '',
+        notes: null,
+        scheduled_on: null,
+        scheduled_at: null,
+        alarm_level: null,
+        duration_min: null,
+        deadline_at: null,
+        done_at: null,
+        active: true,
+        ...input,
+        id: randomUUID(),
+        user_id: this.userId,
+        created_at: this.stamp(),
+        updated_at: this.stamp(),
+      };
+    });
+    this.tasks.push(...created);
+    return structuredClone(created);
+  }
+
+  async updateTask(id: string, patch: TaskWriteInput): Promise<TaskRow> {
+    this.writes += 1;
+    const row = this.tasks.find((task) => task.id === id);
+    if (row === undefined) throw new CliError('not_found', `No task with id ${id}.`);
     Object.assign(row, patch, { updated_at: this.stamp() });
     return structuredClone(row);
   }

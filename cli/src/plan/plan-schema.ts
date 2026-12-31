@@ -61,7 +61,7 @@ function issuePath(path: ReadonlyArray<PropertyKey>): string {
 
 /** Parses plan text (JSON). Every problem is reported at once, with the path of the offending field. */
 export function parsePlan(text: string): Plan {
-  if (Buffer.byteLength(text) > MAX_PLAN_BYTES) {
+  if (new TextEncoder().encode(text).length > MAX_PLAN_BYTES) {
     throw new CliError('invalid_plan', `The plan is larger than ${MAX_PLAN_BYTES / 1_048_576} MB.`, 'Split it into plans per namespace.');
   }
   let raw: unknown;
