@@ -1,0 +1,25 @@
+{
+  "name": "@alarm-calendar/mcp",
+  "version": "0.1.0",
+  "private": true,
+  "description": "The remote MCP server: lets chat apps read and change the alarm calendar, as the signed-in person",
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "build:connect": "node build-connect.mjs",
+    "deploy:function": "node build.mjs && cd .. && supabase functions deploy mcp --no-verify-jwt --use-api",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@alarm-calendar/cli": "workspace:*",
+    "@alarm-calendar/core": "workspace:*",
+    "@modelcontextprotocol/sdk": "^1.32.3",
+    "@supabase/supabase-js": "^2.117.2",
+    "@types/node": "^24.0.0",
+    "esbuild": "^0.28.2",
+    "typescript": "^5.9.0",
+    "vitest": "^4.1.11",
+    "zod": "^4.6.7"
+  }
+}

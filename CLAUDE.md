@@ -14,6 +14,7 @@ For the current work read [docs/v0.4-brief.md](docs/v0.4-brief.md) first.
 | `electron` | Desktop alarm engine (main process) and alarm window |
 | `android` | Kotlin `AlarmEngine` plugin, native alarm screen, widget |
 | `cli` | `alarm-cal`, the agent CLI ([docs/cli.md](docs/cli.md)) |
+| `mcp` | The hosted MCP server for chat apps, on the CLI's commands ([docs/mcp.md](docs/mcp.md)) |
 | `supabase/migrations` | Schema and RLS |
 
 Background: [docs/spec.md](docs/spec.md), [docs/decisions.md](docs/decisions.md), [docs/android.md](docs/android.md).
@@ -26,6 +27,7 @@ pnpm test                               # every TS suite and the release script 
 pnpm -r exec tsc --noEmit -p .
 pnpm --filter app build                 # needs VITE_SUPABASE_URL and VITE_SUPABASE_PUBLISHABLE_KEY (dummies are fine)
 pnpm --filter @alarm-calendar/cli build
+pnpm --filter @alarm-calendar/mcp build
 # Android (JDK 21, SDK platform 36):
 pnpm --filter app exec vite build --mode android --outDir dist-android --emptyOutDir
 pnpm --filter app exec cap sync android

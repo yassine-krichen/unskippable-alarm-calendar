@@ -3,6 +3,7 @@ packages:
   - 'app'
   - 'electron'
   - 'cli'
+  - 'mcp'
 allowBuilds:
   esbuild: true
   electron: true

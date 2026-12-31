@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="referrer" content="no-referrer" />
+    <meta name="robots" content="noindex" />
+    <meta name="color-scheme" content="light dark" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src __SUPABASE_URL__; base-uri 'none'; form-action 'none'"
+    />
+    <title>Connect to Alarm Calendar</title>
+    <link rel="stylesheet" href="connect.css" />
+  </head>
+  <body>
+    <main>
+      <p class="brand">Alarm Calendar</p>
+
+      <section id="step-email" hidden>
+        <h1>Sign in to connect an app</h1>
+        <p>Use the email of your calendar. You get a code to type in here.</p>
+        <form id="form-email">
+          <label for="email">Email</label>
+          <input id="email" type="email" autocomplete="email" required maxlength="254" />
+          <button type="submit">Send me a code</button>
+        </form>
+      </section>
+
+      <section id="step-code" hidden>
+        <h1>Enter the code</h1>
+        <p>If <strong id="sent-to"></strong> has a calendar, a code is on its way there.</p>
+        <form id="form-code">
+          <label for="code">Code from the email</label>
+          <input id="code" inputmode="numeric" autocomplete="one-time-code" required pattern="[0-9\s]{6,12}" maxlength="12" />
+          <button type="submit">Continue</button>
+          <button type="button" class="quiet" id="other-email">Use another email</button>
+        </form>
+      </section>
+
+      <section id="step-consent" hidden>
+        <h1><span id="app-name"></span> wants to use your calendar</h1>
+        <dl>
+          <dt>Its address</dt>
+          <dd id="app-address"></dd>
+          <dt>Your account</dt>
+          <dd id="account"></dd>
+        </dl>
+        <p id="caution" class="caution" hidden></p>
+        <p>It will be able to read and change everything in your calendar: alarms, tasks, exams, modes and history. You can take this back at any time.</p>
+        <button type="button" id="allow">Allow</button>
+        <button type="button" class="quiet" id="deny">Do not allow</button>
+      </section>
+
+      <section id="step-message" hidden>
+        <h1 id="message-title"></h1>
+        <p id="message-text"></p>
+      </section>
+
+      <p id="problem" class="problem" role="alert"></p>
+      <noscript><p>This page needs JavaScript.</p></noscript>
+    </main>
+    <script type="module" src="connect.js"></script>
+  </body>
+</html>

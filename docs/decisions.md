@@ -904,3 +904,29 @@ mirror (step 10) and the app code must follow these.
 - **The desktop layout got a permanent sidebar**, so its page headers have no back arrow any more, and Today works there too.
 - **New tables get their own realtime channel**, subscribed only after a first load worked: one channel naming a table that does
   not exist yet fails as a whole, and live alarms must not depend on a migration being pushed.
+
+## 2026-12-31: v0.4, phase 3, the MCP server
+
+- **A Supabase Edge Function with Supabase Auth as the OAuth 2.1 server.** Supabase's own guide describes this setup for Claude,
+  and Claude's documentation lists what it needs (a 401 with a pointer, dynamic registration, S256): both sides fit, on the free
+  tier, next to the data. No other host was needed.
+- **The server runs the command line's commands** with a different store and journal, instead of its own copy of the rules. A tool
+  is a schema and a few lines.
+- **Preview first is enforced by the server, not asked of the chat app.** The first call runs the real command on a copy of the
+  rows in memory. Its answer carries a code made from the request and its effect; only a call with that code writes. So nothing
+  is applied that was not shown, and no preview has to be stored.
+- **One thing is changed at once, several are previewed.** Asking twice before adding milk would make it useless.
+- **Undo is a table (`agent_changes`)**, because a function has no disk. It is separate from the command line's journal file. The
+  server checks the table before it writes, so no change is ever made that cannot be undone. What an entry says cannot be edited.
+- **The sign-in page is on GitHub Pages**, published by hand: Supabase serves HTML from functions as plain text. The sign-in stays
+  in the tab's memory, and the page shows the address behind an app's name, because any app can call itself Claude.
+- **Dynamic client registration is on.** It is how Claude connects without a client made by hand. Registering gives an app nothing
+  until the person allows it.
+- **The bundle is not committed.** Deploying builds it, so what is deployed is always what the lockfile and the source say.
+- **An exam calendar may lower `exam_mode_days_before`.** Exams also switch Exam mode on by themselves, by default 10 days before,
+  which would beat a lead-in of 7. The preview says so and undo puts it back.
+- **Revision sessions of different exams never ring together**: later ones move behind the first, up to 23:00.
+- **Two undos in a row work.** The first one touches `updated_at`, which made the second refuse. A row that holds what the change
+  left now counts as untouched. The command line had the same fault.
+- **An alarm made by a to-do cannot be edited on its own** from the command line or a chat app, because the next change to the to-do
+  would overwrite it.

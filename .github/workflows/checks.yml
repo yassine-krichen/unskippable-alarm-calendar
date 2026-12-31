@@ -35,6 +35,8 @@ jobs:
       - run: pnpm test
       - run: pnpm --filter app build
       - run: pnpm --filter @alarm-calendar/cli build
+      - run: pnpm --filter @alarm-calendar/mcp build
+      - run: pnpm --filter @alarm-calendar/mcp build:connect
       - run: pnpm --filter @alarm-calendar/electron build
 
   android:

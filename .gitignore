@@ -22,6 +22,8 @@ release/
 # supabase cli
 supabase/.temp/
 supabase/.branches/
+# the MCP server bundle, built by every deploy
+supabase/functions/mcp/server.js
 # go-task checksum cache
 .task/
 
