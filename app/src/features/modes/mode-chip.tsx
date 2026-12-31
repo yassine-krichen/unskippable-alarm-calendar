@@ -5,6 +5,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { useExamsStore } from '@/features/exams/exams-store';
 import { useSettingsStore } from '@/features/settings/settings-store';
 import { useNow } from '@/hooks/use-now';
+import { cn } from '@/lib/utils';
 import { formatDay } from '@/lib/zoned-time';
 
 import { ModeIcon } from './mode-icon';
@@ -15,6 +16,8 @@ import { useModeTimeline } from './use-modes';
 
 interface ModeChipProps {
   onOpen: () => void;
+  /** Fills its place and leaves the line under it out, for a row of equal buttons. */
+  block?: boolean;
 }
 
 /**
@@ -22,7 +25,7 @@ interface ModeChipProps {
  * fills it, so a day under Sick or Vacation is not something you have to remember. The line under it says
  * when it ends, or what starts next.
  */
-export function ModeChip({ onOpen }: ModeChipProps) {
+export function ModeChip({ onOpen, block = false }: ModeChipProps) {
   const settings = useSettingsStore((state) => state.settings);
   const modes = useModesStore((state) => state.modes);
   const status = useModesStore((state) => state.status);
@@ -35,7 +38,7 @@ export function ModeChip({ onOpen }: ModeChipProps) {
   const next = useMemo(() => upcomingModes(timeline, modes, now, tz, 1)[0] ?? null, [timeline, modes, now, tz]);
 
   if (settings === null || status === 'idle' || (status === 'loading' && modes.length === 0)) {
-    return <Skeleton className="h-8 w-24" />;
+    return <Skeleton className={block ? 'h-8 w-full' : 'h-8 w-24'} />;
   }
   // Modes that could not be loaded: the chip stays out of the way (every alarm rings, the safe direction).
   if (status === 'error') return null;
@@ -52,7 +55,7 @@ export function ModeChip({ onOpen }: ModeChipProps) {
   const nextExam = next?.examId != null ? exams.find((exam) => exam.id === next.examId) : undefined;
 
   return (
-    <div className="flex flex-col items-end">
+    <div className={cn('flex flex-col', !block && 'items-end')}>
       <Button
         variant={current === null ? 'outline' : 'secondary'}
         onClick={onOpen}
@@ -61,7 +64,7 @@ export function ModeChip({ onOpen }: ModeChipProps) {
         <ModeIcon of={current?.mode ?? null} data-icon="inline-start" />
         <span className="max-w-28 truncate">{name}</span>
       </Button>
-      {secondary !== null ? (
+      {secondary !== null && !block ? (
         <span className="mt-0.5 hidden text-xs text-muted-foreground sm:block" title={nextExam?.title}>
           {secondary}
         </span>

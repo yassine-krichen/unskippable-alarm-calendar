@@ -42,7 +42,7 @@ export function TodayChecklists({ day, tz, now, events, occurrences }: TodayChec
   const open = chosen !== undefined ? chosen : current;
 
   return (
-    <section aria-label="Checklists" className="flex flex-col gap-2 px-4 pb-2">
+    <section aria-label="Checklists" className="flex flex-col gap-2">
       <h2 className="text-sm font-medium">Checklists</h2>
       {rows.map(({ occurrence, event, items }) => {
         const expanded = open === event.id;

@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { Link } from 'react-router';
 import { toast } from 'sonner';
 
+import { EmptyState } from '@/components/art/illustration';
 import { ResponsiveDialog } from '@/components/responsive-dialog';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -118,7 +119,7 @@ function DayList({ day, today, entries, tz }: { day: string; today: string; entr
   }
 
   if (entries.length === 0) {
-    return <p className="py-8 text-center text-sm text-muted-foreground">{day === today ? 'Nothing has rung yet today.' : 'Nothing rang on this day.'}</p>;
+    return <EmptyState compact art="review" title={day === today ? 'Nothing has rung yet today' : 'Nothing rang on this day'} />;
   }
 
   return (

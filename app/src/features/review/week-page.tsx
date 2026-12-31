@@ -3,6 +3,8 @@ import { ChevronLeftIcon, ChevronRightIcon } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 
+import { EmptyState } from '@/components/art/illustration';
+import { ProgressRing } from '@/components/art/ring';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { PageHeader } from '@/features/app-shell/page-header';
@@ -67,7 +69,7 @@ function WeekScreen({ settings }: { settings: Settings }) {
 function WeekBody({ week, tz, current }: { week: Week; tz: string; current: boolean }) {
   const { review, time, goals } = week;
   const nothing = review.rate === null && review.tasksDone.length === 0;
-  if (nothing) return <p className="py-10 text-center text-sm text-muted-foreground">Nothing rang and nothing was ticked off in this week.</p>;
+  if (nothing) return <EmptyState art="week" title="A quiet week">Nothing rang and nothing was ticked off.</EmptyState>;
   return (
     <div className="grid gap-8 md:grid-cols-2 md:gap-x-12">
       <Overview review={review} />
@@ -138,9 +140,11 @@ function Overview({ review }: { review: WeekReview }) {
   return (
     <section aria-label="Overall" className="flex flex-col gap-3">
       {rate === null ? null : (
-        <div>
-          <p className="text-6xl font-semibold tracking-tighter tabular-nums">{rate}%</p>
-          <p className="mt-1 text-sm text-muted-foreground">{compareText(rate, review.previousRate)}</p>
+        <div className="flex items-center gap-5">
+          <ProgressRing share={rate / 100} label="Done this week" className="size-28" barClassName="stroke-brand">
+            <span className="text-3xl font-semibold tracking-tight tabular-nums">{rate}%</span>
+          </ProgressRing>
+          <p className="min-w-0 flex-1 text-sm text-muted-foreground">{compareText(rate, review.previousRate)}</p>
         </div>
       )}
       <dl className="flex flex-wrap gap-x-6 gap-y-2 text-sm">

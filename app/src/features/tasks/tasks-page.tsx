@@ -3,6 +3,7 @@ import { ChevronDownIcon, PlusIcon } from 'lucide-react';
 import { useMemo, useState, type FormEvent } from 'react';
 import { toast } from 'sonner';
 
+import { EmptyState } from '@/components/art/illustration';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -20,10 +21,7 @@ import { LIST_LABELS, dayLabel } from './task-labels';
 import { TaskRowItem } from './task-row';
 import { loadTasks, saveTask, useTasksStore } from './tasks-store';
 
-const EMPTY_TEXT: Record<TaskList, string> = {
-  todo: 'Nothing to do. Add the first thing above.',
-  buy: 'Nothing to buy. Add the first thing above.',
-};
+const EMPTY_TITLE: Record<TaskList, string> = { todo: 'Nothing to do', buy: 'Nothing to buy' };
 
 /** To-dos and things to buy: two lists, each split into late, scheduled and without a date. */
 export function TasksPage() {
@@ -134,7 +132,9 @@ function TaskListColumn({ list, rows, loading, now, tz }: TaskListColumnProps) {
       ) : (
         <>
           {groups.overdue.length + groups.scheduled.length + groups.unscheduled.length === 0 ? (
-            <p className="px-2 text-sm text-muted-foreground">{EMPTY_TEXT[list]}</p>
+            <EmptyState compact art={list === 'todo' ? 'tasks' : 'shopping'} title={EMPTY_TITLE[list]}>
+              Add the first thing above.
+            </EmptyState>
           ) : null}
           {section('Late', groups.overdue)}
           {section('Scheduled', groups.scheduled)}

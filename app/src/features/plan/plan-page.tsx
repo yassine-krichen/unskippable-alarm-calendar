@@ -16,6 +16,7 @@ import { useMemo, useState } from 'react';
 import { useLocation } from 'react-router';
 import { toast } from 'sonner';
 
+import { EmptyState } from '@/components/art/illustration';
 import { DatePicker } from '@/components/date-picker';
 import { NumberStepper } from '@/components/number-stepper';
 import { TickButton } from '@/components/tick-button';
@@ -174,7 +175,9 @@ function PlanScreen({ settings }: { settings: Settings }) {
             {tasksStatus === 'unavailable' ? (
               <p className="text-sm text-muted-foreground">To-dos need a database update that has not been applied yet.</p>
             ) : offered.length === 0 ? (
-              <p className="text-sm text-muted-foreground">No open to-dos. Add what you want to get done and it is fitted in here.</p>
+              <EmptyState compact art="plan" title="No open to-dos">
+                Add what you want to get done and it is fitted in here.
+              </EmptyState>
             ) : (
               <ul className="flex flex-col divide-y">
                 {offered.map((task) => {

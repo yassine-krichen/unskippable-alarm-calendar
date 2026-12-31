@@ -2,6 +2,7 @@ import { useState, type CSSProperties } from 'react';
 import { Outlet, useLocation } from 'react-router';
 
 import { useChecklistRequest } from '@/features/checklists/use-checklist-request';
+import { RankUpCelebration } from '@/features/habits/rank-up';
 import { QuickAddDialog } from '@/features/quick-add/quick-add-dialog';
 import { useQuickAddShortcuts } from '@/features/quick-add/use-quick-add-shortcuts';
 import { useSettingsStore } from '@/features/settings/settings-store';
@@ -40,12 +41,15 @@ export function AppLayout() {
       style={tabs && barHeight !== null ? ({ '--tab-bar-h': `${barHeight}px` } as CSSProperties) : undefined}
     >
       {phone ? null : <Sidebar />}
-      <Outlet />
+      <div key={pathname} className="page-in">
+        <Outlet />
+      </div>
       {tabs ? <BottomTabBar onHeightChange={setBarHeight} /> : null}
       {settings === null ? null : (
         <>
           <QuickAddDialog settings={settings} />
           <TaskSheet settings={settings} />
+          <RankUpCelebration />
         </>
       )}
     </div>

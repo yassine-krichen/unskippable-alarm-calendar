@@ -10,6 +10,7 @@ export * from './occurrences';
 export * from './snooze';
 export * from './wallet';
 export * from './habits';
+export * from './habit-days';
 export * from './exams';
 export * from './modes';
 export * from './holidays';

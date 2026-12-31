@@ -1,7 +1,8 @@
 import type { CalendarHoliday, EventRow, ModeRow, StretchDay, TaskRow } from '@alarm-calendar/core';
 import { BellOffIcon, CalendarPlusIcon, EyeOffIcon, PauseIcon } from 'lucide-react';
-import { useMemo } from 'react';
+import { useMemo, type ReactNode } from 'react';
 
+import { EmptyState } from '@/components/art/illustration';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { AlarmGlyph } from '@/features/events/alarm-glyph';
@@ -40,6 +41,8 @@ interface AgendaViewProps {
   onCreate: () => void;
   /** The forecast; the days it covers get a weather line in their header. */
   forecast?: readonly DayForecast[];
+  /** After the last day, e.g. a button for more of them. */
+  footer?: ReactNode;
 }
 
 /** A plain list of what rings next, with today first and cheat days called out. */
@@ -59,6 +62,7 @@ export function AgendaView({
   onEdit,
   onCreate,
   forecast = [],
+  footer,
 }: AgendaViewProps) {
   const weatherByDay = new Map(forecast.map((item) => [item.day, item]));
   const now = useNow();
@@ -80,22 +84,27 @@ export function AgendaView({
     !listedDays.some((day) => cheatDays.has(day) || modeDays.has(day) || holidayDays.has(day) || tasksByDay.has(day))
   ) {
     return (
-      <div className="flex flex-col items-start gap-3 px-4 py-10 sm:px-6">
-        <h2 className="text-base font-medium">Nothing rings in this period</h2>
-        <p className="max-w-prose text-sm text-muted-foreground">
-          Add an alarm and it shows up here, full screen when it fires.
-        </p>
+      <div className="flex flex-col items-center px-4 pb-24">
+        <EmptyState
+          art="calendar"
+          title="Nothing rings in this period"
+          action={
+            <Button onClick={onCreate}>
+              <CalendarPlusIcon data-icon="inline-start" />
+              New alarm
+            </Button>
+          }
+        >
+          Add an alarm and it shows up here, and rings until you answer it.
+        </EmptyState>
         <HiddenNote count={hiddenCount} />
-        <Button onClick={onCreate}>
-          <CalendarPlusIcon data-icon="inline-start" />
-          New alarm
-        </Button>
+        {footer}
       </div>
     );
   }
 
   return (
-    <ol className="mx-auto flex w-full max-w-3xl flex-col gap-6 px-4 py-4 pb-24 sm:px-6">
+    <ol className="mx-auto flex w-full max-w-3xl flex-col gap-5 px-4 py-4 pb-24 sm:px-6">
       {listedDays.map((day) => {
         const group = groupsByDay.get(day);
         const cheat = cheatDays.has(day);
@@ -202,7 +211,7 @@ export function AgendaView({
                 })}
               </ul>
             ) : tasksByDay.has(day) ? null : (
-              <p className="px-2 py-2 text-sm text-muted-foreground">Nothing scheduled.</p>
+              <p className="px-2 py-2 text-sm text-muted-foreground">{day === today ? 'Nothing more today.' : 'Nothing scheduled.'}</p>
             )}
           </li>
         );
@@ -212,6 +221,7 @@ export function AgendaView({
           <HiddenNote count={hiddenCount} />
         </li>
       ) : null}
+      {footer === undefined ? null : <li>{footer}</li>}
     </ol>
   );
 }

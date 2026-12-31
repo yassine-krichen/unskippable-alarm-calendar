@@ -1,6 +1,7 @@
 import { missReasonLabel, summarizeMisses } from '@alarm-calendar/core';
 import { useState } from 'react';
 
+import { EmptyState } from '@/components/art/illustration';
 import { Progress } from '@/components/ui/progress';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useReviewEntries } from '@/features/review/use-review';
@@ -54,11 +55,11 @@ export function MissSummarySection() {
       </div>
 
       {summary.total === 0 ? (
-        <p className="text-sm text-muted-foreground">
-          Nothing logged in this period. Use "I can't do it" on an alarm, or the review below.
-        </p>
+        <EmptyState compact art="clear" title="Nothing logged in this period">
+          When something doesn't happen, say why with "I can't do it" on the alarm, or in the evening review.
+        </EmptyState>
       ) : (
-        <>
+        <div className="grid items-start gap-6 md:grid-cols-2">
           <ul className="flex flex-col gap-3" aria-label="Reasons">
             {summary.byReason.map((reason) => (
               <li key={reason.id} className="flex flex-col gap-1">
@@ -79,7 +80,7 @@ export function MissSummarySection() {
               </li>
             ))}
           </ul>
-        </>
+        </div>
       )}
       {waiting > 0 ? (
         <p role="status" className="text-xs text-muted-foreground">

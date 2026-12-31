@@ -1,10 +1,11 @@
 import { zodResolver } from '@hookform/resolvers/zod';
-import { AlarmClockIcon, ArrowLeftIcon } from 'lucide-react';
+import { ArrowLeftIcon } from 'lucide-react';
 import { REGEXP_ONLY_DIGITS } from 'input-otp';
 import { useEffect, useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 import { z } from 'zod';
 
+import { BrandMark } from '@/components/brand-mark';
 import { Button } from '@/components/ui/button';
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
@@ -30,9 +31,9 @@ export function AuthScreen() {
 
   return (
     <main className="mx-auto flex min-h-dvh w-full max-w-sm flex-col justify-center gap-8 px-6 py-12">
-      <div className="flex items-center gap-2">
-        <AlarmClockIcon className="size-5" aria-hidden="true" />
-        <span className="text-sm font-semibold tracking-tight">Alarm Calendar</span>
+      <div className="flex items-center gap-3">
+        <BrandMark full className="size-14" />
+        <span className="text-xl font-semibold tracking-tight">Alarm Calendar</span>
       </div>
       {email === null ? (
         <EmailStep onSent={setEmail} />

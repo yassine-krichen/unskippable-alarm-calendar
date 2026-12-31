@@ -3,6 +3,7 @@ import { GraduationCapIcon, PencilIcon, PlusIcon } from 'lucide-react';
 import { useMemo, useState } from 'react';
 
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import { EmptyState } from '@/components/art/illustration';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -157,17 +158,17 @@ function ExamCard({ exam, now, tz, onEdit }: { exam: ExamRow; now: Date; tz: str
 
 function NoExams({ onCreate }: { onCreate: () => void }) {
   return (
-    <div className="flex flex-1 flex-col items-center justify-center gap-3 py-16 text-center">
-      <GraduationCapIcon className="size-8 text-muted-foreground" aria-hidden="true" />
-      <h2 className="text-lg font-semibold tracking-tight">No exams yet</h2>
-      <p className="max-w-sm text-sm text-muted-foreground">
-        Add an exam and it plans your revision: an alarm 7, 3 and 1 days before (and 14 for a hard one), plus a
-        catch-up if you miss one.
-      </p>
-      <Button onClick={onCreate}>
-        <PlusIcon data-icon="inline-start" />
-        Add an exam
-      </Button>
-    </div>
+    <EmptyState
+      art="exams"
+      title="No exams yet"
+      action={
+        <Button onClick={onCreate}>
+          <PlusIcon data-icon="inline-start" />
+          Add an exam
+        </Button>
+      }
+    >
+      Add an exam and it plans your revision: an alarm 7, 3 and 1 days before (and 14 for a hard one), plus a catch-up if you miss one.
+    </EmptyState>
   );
 }

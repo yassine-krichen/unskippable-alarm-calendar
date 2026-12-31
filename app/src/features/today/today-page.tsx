@@ -13,7 +13,6 @@ import { ReviewPrompt } from '@/features/review/review-prompt';
 import { useReviewEntries } from '@/features/review/use-review';
 import { WeatherCard } from '@/features/weather/weather-card';
 import { useForecast } from '@/features/weather/weather-store';
-import { PageHeader } from '@/features/app-shell/page-header';
 import { AgendaView } from '@/features/calendar/agenda-view';
 import { AGENDA_DAYS } from '@/features/calendar/calendar-range';
 import { useCalendarData } from '@/features/calendar/use-calendar-data';
@@ -31,15 +30,21 @@ import { PassDialog } from '@/features/passes/pass-dialog';
 import { PermissionChip } from '@/features/permissions/permission-chip';
 import { useSettingsStore } from '@/features/settings/settings-store';
 import { UpdateBanner } from '@/features/updates/update-banner';
-import { useIsPhoneLayout } from '@/hooks/use-media-query';
+import { useIsPhoneLayout, useMediaQuery } from '@/hooks/use-media-query';
 import { useNow } from '@/hooks/use-now';
+import { cn } from '@/lib/utils';
 import { formatDay, formatTimeInZone, zonedDate } from '@/lib/zoned-time';
 
 import { findNextOccurrence, formatCountdown } from './next-alarm';
+import { NextAlarmCard, NothingNext, TodayHeader } from './today-header';
+
+/** Today and the two days after it; the rest is one tap away. */
+const NEXT_DAYS = 3;
 
 /**
- * What rings next, the mode and pass chips, focus, what is late, any update or permission notice, and the next two
- * weeks as a list. The phone's home; a section of the desktop layout, whose home is the calendar.
+ * The day at a glance: the sky and what rings next, then what wants an answer (focus, the review, what is late), then
+ * what is still to come. The phone's home, in one column; a wide window puts the weather, the checklists and what
+ * already rang beside the list.
  */
 export function TodayPage() {
   const settings = useSettingsStore((state) => state.settings);
@@ -53,6 +58,9 @@ function TodayScreen({ settings }: { settings: Settings }) {
   const eventsStatus = useEventsStore((state) => state.status);
   const [passDialogOpen, setPassDialogOpen] = useState(false);
   const [modeDialogOpen, setModeDialogOpen] = useState(false);
+  const [weatherOpen, setWeatherOpen] = useState(false);
+  const [allDays, setAllDays] = useState(false);
+  const wide = useMediaQuery('(min-width: 1100px)');
   const sheet = useEventSheet(settings);
 
   const tz = settings.timezone;
@@ -69,9 +77,92 @@ function TodayScreen({ settings }: { settings: Settings }) {
     sheet.openEdit(eventId, data.allOccurrences.find((item) => item.key === key) ?? null);
   }
 
+  const actions = (
+    <div className="grid auto-cols-fr grid-flow-col gap-2">
+      <ModeChip block onOpen={() => setModeDialogOpen(true)} />
+      <PassChip block onOpen={() => setPassDialogOpen(true)} />
+      {focus !== null && focus.session === null ? <FocusStarter className="w-full" /> : null}
+    </div>
+  );
+  // What wants an answer now, before anything that is only information.
+  const urgent = (
+    <>
+      <FocusPanel status={focus} tz={tz} now={now} />
+      <ReviewPrompt now={now} tz={tz} />
+      <LateTasks now={now} tz={tz} />
+      {data.skipped !== null ? (
+        <p role="status" className="text-sm text-destructive">
+          {data.skipped}
+        </p>
+      ) : null}
+    </>
+  );
+  const checklists = <TodayChecklists day={today} tz={tz} now={now} events={events} occurrences={todays} />;
+  const earlier =
+    rang.length === 0 ? null : (
+      <details className="group">
+        <summary className="flex min-h-11 cursor-pointer items-center gap-2 text-sm font-medium">
+          <HistoryIcon aria-hidden="true" className="size-4" />
+          Earlier today
+          <span className="font-normal text-muted-foreground tabular-nums">{rang.length}</span>
+          <ChevronDownIcon aria-hidden="true" className="ml-auto size-4 text-muted-foreground transition-transform group-open:rotate-180" />
+        </summary>
+        <EarlierList entries={rang} tz={tz} />
+      </details>
+    );
+  const days = allDays ? AGENDA_DAYS : NEXT_DAYS;
+  const agenda = (
+    <AgendaView
+      forecast={forecast?.days}
+      start={today}
+      days={days}
+      today={today}
+      tz={tz}
+      events={events}
+      // What already rang today is under Earlier today.
+      occurrences={data.occurrences.filter((item) => item.day !== today || item.start.getTime() > now.getTime())}
+      hiddenCount={allDays ? data.hiddenInRange : 0}
+      cheatDays={data.cheatDaySet}
+      modeDays={data.modeDays}
+      holidayDays={data.holidayDays}
+      stretchDays={data.stretchDays}
+      tasksByDay={data.tasksByDay}
+      onEdit={openAlarm}
+      onCreate={() => sheet.openCreate()}
+      footer={
+        next === null && data.occurrences.length === 0 ? undefined : (
+        <Button variant="outline" className="w-full" onClick={() => setAllDays(!allDays)}>
+          {allDays ? 'Show less' : 'Show the next two weeks'}
+        </Button>
+        )
+      }
+    />
+  );
+  const hero = (
+    <TodayHeader
+      settings={settings}
+      now={now}
+      forecast={forecast}
+      weather={wide ? undefined : { open: weatherOpen, onToggle: () => setWeatherOpen(!weatherOpen) }}
+      className={phone ? 'min-h-56' : 'mx-4 mt-4 min-h-64 rounded-2xl'}
+    >
+      {loading || eventsStatus === 'error' ? null : next === null ? (
+        <NothingNext />
+      ) : (
+        <NextAlarmCard
+          time={formatTimeInZone(next.start, tz)}
+          title={next.title}
+          when={`${next.day === today ? 'Today' : formatDay(next.day)}, ${formatCountdown(next.start.getTime() - now.getTime())}`}
+          glyph={<AlarmGlyph event={events.find((event) => event.id === next.eventId)} title={next.title} className="size-4" />}
+          onOpen={() => openAlarm(next.eventId, next.key)}
+        />
+      )}
+    </TodayHeader>
+  );
+
   return (
-    <div className="mx-auto flex min-h-[calc(100dvh-var(--tab-bar-h,0px))] w-full max-w-2xl flex-col">
-      <PageHeader title="Today" tabRoot />
+    <div className={cn('mx-auto flex min-h-[calc(100dvh-var(--tab-bar-h,0px))] w-full flex-col', wide ? 'max-w-6xl' : 'max-w-2xl')}>
+      {hero}
       <UpdateBanner />
       <PermissionChip />
 
@@ -89,87 +180,33 @@ function TodayScreen({ settings }: { settings: Settings }) {
         </div>
       ) : loading ? (
         <div className="flex flex-col gap-3 px-4 pt-3" aria-busy="true" aria-label="Loading alarms">
-          <Skeleton className="h-24 w-full" />
           <Skeleton className="h-10 w-full" />
           <Skeleton className="h-40 w-full" />
         </div>
+      ) : wide ? (
+        <div className="grid flex-1 grid-cols-[minmax(0,1fr)_22rem] items-start gap-6 px-4 py-4">
+          <main className="flex flex-col gap-3">
+            {urgent}
+            <div className="-mx-6">{agenda}</div>
+          </main>
+          <aside className="flex flex-col gap-4 pb-8" aria-label="Today at a glance">
+            {actions}
+            <WeatherCard settings={settings} day={today} />
+            {checklists}
+            {earlier}
+          </aside>
+        </div>
       ) : (
-        <>
-          {next !== null ? (
-            <div className="px-4 pt-3">
-              <button
-                type="button"
-                onClick={() => openAlarm(next.eventId, next.key)}
-                className="flex w-full items-center gap-4 rounded-xl border bg-card px-4 py-3 text-left text-card-foreground outline-none transition-colors hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50"
-              >
-                <span className="text-4xl font-semibold tracking-tight tabular-nums">{formatTimeInZone(next.start, tz)}</span>
-                <span className="flex min-w-0 flex-1 flex-col">
-                  <span className="text-xs text-muted-foreground">Next alarm</span>
-                  <span className="flex min-w-0 items-center gap-1.5 text-base font-medium">
-                    <AlarmGlyph event={events.find((event) => event.id === next.eventId)} title={next.title} className="size-4" />
-                    <span className="truncate">{next.title}</span>
-                  </span>
-                  <span className="text-sm text-muted-foreground tabular-nums">
-                    {next.day === today ? 'Today' : formatDay(next.day)}, {formatCountdown(next.start.getTime() - now.getTime())}
-                  </span>
-                </span>
-              </button>
-            </div>
-          ) : null}
-
-          <div className="flex flex-wrap items-start gap-2 px-4 py-3">
-            <ModeChip onOpen={() => setModeDialogOpen(true)} />
-            <PassChip onOpen={() => setPassDialogOpen(true)} />
-            {focus !== null && focus.session === null ? <FocusStarter /> : null}
+        <main className="flex flex-1 flex-col">
+          <div className="flex flex-col gap-3 px-4 pt-3">
+            {weatherOpen ? <WeatherCard settings={settings} day={today} /> : null}
+            {urgent}
+            {actions}
+            {checklists}
+            {earlier}
           </div>
-
-          <FocusPanel status={focus} tz={tz} now={now} className="px-4 pb-3" />
-
-          <ReviewPrompt now={now} tz={tz} className="px-4 pb-3" />
-
-          <LateTasks now={now} tz={tz} className="px-4 pb-3" />
-
-          {data.skipped !== null ? (
-            <p role="status" className="px-4 pb-2 text-sm text-destructive">
-              {data.skipped}
-            </p>
-          ) : null}
-
-          <WeatherCard settings={settings} day={today} className="mx-4 mb-3" />
-
-          <TodayChecklists day={today} tz={tz} now={now} events={events} occurrences={todays} />
-
-          {rang.length > 0 ? (
-            <details className="group px-4 pb-1">
-              <summary className="flex min-h-11 cursor-pointer items-center gap-2 text-sm font-medium">
-                <HistoryIcon aria-hidden="true" className="size-4" />
-                Earlier today
-                <ChevronDownIcon aria-hidden="true" className="ml-auto size-4 text-muted-foreground group-open:rotate-180" />
-              </summary>
-              <EarlierList entries={rang} tz={tz} />
-            </details>
-          ) : null}
-
-          <div className="min-h-0 flex-1">
-            <AgendaView
-              forecast={forecast?.days}
-              start={today}
-              days={AGENDA_DAYS}
-              today={today}
-              tz={tz}
-              events={events}
-              occurrences={data.occurrences}
-              hiddenCount={data.hiddenInRange}
-              cheatDays={data.cheatDaySet}
-              modeDays={data.modeDays}
-              holidayDays={data.holidayDays}
-              stretchDays={data.stretchDays}
-              tasksByDay={data.tasksByDay}
-              onEdit={openAlarm}
-              onCreate={() => sheet.openCreate()}
-            />
-          </div>
-        </>
+          {agenda}
+        </main>
       )}
 
       {phone ? <AddFab label="Quick add" onClick={() => openQuickAdd('todo')} /> : null}

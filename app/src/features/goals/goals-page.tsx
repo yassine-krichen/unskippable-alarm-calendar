@@ -3,6 +3,7 @@ import { ChevronDownIcon, MinusIcon, PencilIcon, PlusIcon } from 'lucide-react';
 import { useState } from 'react';
 import { toast } from 'sonner';
 
+import { EmptyState } from '@/components/art/illustration';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -120,16 +121,18 @@ function GoalsScreen({ settings }: { settings: Settings }) {
 
 function NoGoals({ onCreate }: { onCreate: () => void }) {
   return (
-    <div className="flex flex-1 flex-col items-center justify-center gap-3 py-16 text-center">
-      <h2 className="text-lg font-semibold tracking-tight">What are you working towards?</h2>
-      <p className="max-w-sm text-sm text-muted-foreground">
-        Set a few goals with a number and a day. Link habits and to-dos to them, and see each week whether your time went there.
-      </p>
-      <Button onClick={onCreate}>
-        <PlusIcon data-icon="inline-start" />
-        Set a goal
-      </Button>
-    </div>
+    <EmptyState
+      art="goals"
+      title="What are you working towards?"
+      action={
+        <Button onClick={onCreate}>
+          <PlusIcon data-icon="inline-start" />
+          Set a goal
+        </Button>
+      }
+    >
+      Set a few goals with a number and a day. Link habits and to-dos to them, and see each week whether your time went there.
+    </EmptyState>
   );
 }
 

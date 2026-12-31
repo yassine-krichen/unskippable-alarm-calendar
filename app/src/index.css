@@ -407,11 +407,183 @@
   animation: grow-y 600ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
 }
 
+/*
+ * The movements of the drawings (components/art). Only transforms and opacity, so they cost nothing to run. The endless
+ * ones start and end on the drawing's resting pose, which is where reduced motion leaves them.
+ */
+@keyframes art-hop {
+  0%,
+  70%,
+  100% {
+    transform: none;
+  }
+  80% {
+    transform: translateY(-7px) rotate(4deg);
+  }
+  90% {
+    transform: translateY(1px);
+  }
+}
+@keyframes art-rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+@keyframes art-wave {
+  50% {
+    transform: skewY(-5deg) scaleX(0.94);
+  }
+}
+@keyframes art-twinkle {
+  50% {
+    opacity: 0.25;
+  }
+}
+@keyframes art-flicker {
+  30% {
+    transform: scale(1.03, 0.96) skewX(-2deg);
+  }
+  60% {
+    transform: scale(0.97, 1.04) skewX(2deg);
+  }
+}
+@keyframes ring-fill {
+  from {
+    stroke-dashoffset: 1;
+  }
+}
+/* A higher rank: the medal lands, and days fly out of it. They rest unseen, which is where reduced motion leaves them. */
+@keyframes rank-medal {
+  from {
+    opacity: 0;
+    transform: scale(0.4) rotate(-120deg);
+  }
+  60% {
+    opacity: 1;
+    transform: scale(1.08) rotate(8deg);
+  }
+}
+@keyframes rank-piece {
+  0%,
+  35% {
+    opacity: 0;
+    transform: rotate(var(--turn)) translateY(-40px) scale(0.4);
+  }
+  50% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: rotate(var(--turn)) translateY(calc(-1 * var(--far))) rotate(160deg);
+  }
+}
+.rank-medal {
+  animation: rank-medal 800ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.rank-piece {
+  opacity: 0;
+  animation: rank-piece 1.5s ease-out;
+}
+
+/* A tick: seven small rays around it, once. */
+@keyframes tick-burst {
+  from {
+    opacity: 1;
+    transform: scale(0.55);
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.25);
+  }
+}
+.tick-burst {
+  opacity: 0;
+  animation: tick-burst 500ms ease-out;
+}
+
+/* Changing screens: the new one fades in and its content settles. Opacity only on the frame, so fixed bars stay put. */
+@keyframes page-in {
+  from {
+    opacity: 0;
+  }
+}
+.page-in {
+  animation: page-in 180ms ease-out;
+}
+.page-in main {
+  animation: art-rise 260ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+@keyframes focus-breath {
+  50% {
+    transform: scale(0.92);
+    opacity: 0.8;
+  }
+}
+.focus-breath {
+  animation: focus-breath 7s ease-in-out infinite;
+}
+
+/* The sky of the Today header. */
+@keyframes sky-turn {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes sky-drift {
+  50% {
+    transform: translateX(18px);
+  }
+}
+@keyframes sky-fall {
+  from {
+    transform: translateY(-180px);
+  }
+  to {
+    transform: translateY(300px);
+  }
+}
+.sky-turn {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: sky-turn 90s linear infinite;
+}
+.sky-drift {
+  animation: sky-drift 26s ease-in-out infinite;
+}
+.sky-fall {
+  animation: sky-fall 1s linear infinite;
+}
+.art-hop {
+  transform-box: fill-box;
+  transform-origin: center bottom;
+  animation: art-hop 4s ease-in-out infinite;
+}
+.art-rise {
+  animation: art-rise 450ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.art-wave {
+  transform-box: fill-box;
+  transform-origin: left center;
+  animation: art-wave 3s ease-in-out infinite;
+}
+.art-twinkle {
+  animation: art-twinkle 3.5s ease-in-out infinite;
+}
+.art-flicker {
+  animation: art-flicker 1.6s ease-in-out infinite;
+}
+.ring-fill {
+  animation: ring-fill 800ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
   *::after {
     animation-duration: 0.01ms !important;
+    animation-delay: 0ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;

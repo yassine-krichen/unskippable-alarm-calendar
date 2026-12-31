@@ -2,6 +2,7 @@ import { FOCUS_PRESET_MINUTES, type FocusSession, type FocusStatus, type Waiting
 import { CheckIcon, ClockArrowUpIcon, HourglassIcon, SkipForwardIcon, SquareIcon } from 'lucide-react';
 import { useState } from 'react';
 
+import { ProgressRing, SegmentRing } from '@/components/art/ring';
 import { ResponsiveDialog } from '@/components/responsive-dialog';
 import { Button } from '@/components/ui/button';
 import { formatTimeInZone } from '@/lib/zoned-time';
@@ -31,7 +32,7 @@ export function FocusStarter({ className }: { className?: string }) {
 
   return (
     <>
-      <Button type="button" variant="outline" size="sm" className={className} onClick={() => setOpen(true)}>
+      <Button type="button" variant="outline" className={className} onClick={() => setOpen(true)}>
         <HourglassIcon data-icon="inline-start" />
         Focus
       </Button>
@@ -56,6 +57,25 @@ export function FocusStarter({ className }: { className?: string }) {
   );
 }
 
+/** The session as the ring of the logo: a breath for one without an end, the minutes left for the others. */
+function FocusRing({ share, minutesLeft }: { share: number | null; minutesLeft: number }) {
+  if (share === null) {
+    return (
+      <SegmentRing segments={Array.from({ length: 7 }, () => 'stroke-brand')} className="focus-breath size-16">
+        <HourglassIcon aria-hidden="true" className="size-5" />
+      </SegmentRing>
+    );
+  }
+  return (
+    <ProgressRing share={share} label="Focus time gone" className="size-16" barClassName="stroke-brand">
+      <span aria-hidden="true" className="flex flex-col items-center leading-none">
+        <span className="text-lg font-semibold tabular-nums">{minutesLeft}</span>
+        <span className="text-[0.625rem] text-muted-foreground">min</span>
+      </span>
+    </ProgressRing>
+  );
+}
+
 function RunningFocus({ session, held, tz, now }: { session: FocusSession; held: number; tz: string; now: Date }) {
   const startedMs = Date.parse(session.startedAt);
   const endsMs = Date.parse(session.endsAt);
@@ -63,7 +83,7 @@ function RunningFocus({ session, held, tz, now }: { session: FocusSession; held:
   return (
     <section aria-label="Focus" className="flex flex-col gap-3 rounded-xl border bg-card p-4 text-card-foreground">
       <div className="flex items-center gap-3">
-        <HourglassIcon aria-hidden="true" className="size-5 shrink-0" />
+        <FocusRing share={session.openEnded ? null : share} minutesLeft={Math.max(0, Math.ceil((endsMs - now.getTime()) / 60_000))} />
         <div className="flex min-w-0 flex-1 flex-col">
           <p className="font-medium">Focusing</p>
           <p className="text-sm text-muted-foreground tabular-nums">
@@ -76,11 +96,6 @@ function RunningFocus({ session, held, tz, now }: { session: FocusSession; held:
           Stop
         </Button>
       </div>
-      {session.openEnded ? null : (
-        <div aria-hidden="true" className="h-1 overflow-hidden rounded-full bg-muted">
-          <div className="h-full origin-left bg-primary transition-transform duration-1000 ease-linear" style={{ transform: `scaleX(${share})` }} />
-        </div>
-      )}
     </section>
   );
 }
