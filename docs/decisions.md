@@ -984,9 +984,10 @@ mirror (step 10) and the app code must follow these.
   bronze.
 - **Drawings are inline SVG in the app's own tokens**, all from the logo's vocabulary, animated with CSS transforms and opacity
   only. Every endless movement rests where it starts, so reduced motion simply stops it. No library was added.
-- **The version stays 0.3.0 in this pull request.** Bumping it is the first step of a release (`docs/releasing.md`).
-- **Screenshots of this version are in `docs/screenshots/v0.4/`**, made with invented data, because a pull request made from the
-  command line cannot carry pictures of its own.
+- **The version was not bumped with the features.** Bumping it is the first step of a release (`docs/releasing.md`), so it is a commit of
+  its own.
+- **Screenshots of this version are on one page, `docs/screenshots/v0.4/`**, made with invented data, because a pull request made from
+  the command line cannot carry pictures of its own.
 
 ## 2026-12-31: v0.4, what the review of the whole change found
 
