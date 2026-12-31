@@ -93,6 +93,13 @@ export async function saveEvent(id: string | null, input: EventWriteInput): Prom
   return result;
 }
 
+/** Changes a few columns of an alarm and leaves the rest as they are. */
+export async function patchEvent(id: string, patch: Partial<EventWriteInput> & { active?: boolean }): Promise<Result<EventRow>> {
+  const result = await updateEvent(id, patch);
+  if (result.data !== null) addEventsToStore([result.data]);
+  return result;
+}
+
 export async function removeEvent(id: string): Promise<Result<null>> {
   const result = await deactivateEvent(id);
   if (result.error === null) {

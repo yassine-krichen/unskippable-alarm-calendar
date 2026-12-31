@@ -7,9 +7,10 @@ import { startSessionSync } from '@/features/alarm-adapter/session-sync';
 import { useAuthStore } from '@/features/auth/auth-store';
 import { startCatchUpSync } from '@/features/exams/catch-up-sync';
 import { loadExamData } from '@/features/exams/exams-store';
+import { loadGoals, useGoalsStore } from '@/features/goals/goals-store';
 import { startHabitHistorySync } from '@/features/habits/habits-store';
 import { startRealtime, startTableRealtime } from '@/features/realtime/realtime';
-import { handleTaskChange } from '@/features/realtime/realtime-handlers';
+import { handleGoalChange, handleTaskChange } from '@/features/realtime/realtime-handlers';
 import { loadTasks, useTasksStore } from '@/features/tasks/tasks-store';
 import { parseEnv } from '@/lib/env';
 import { detectPlatform } from '@/lib/platform';
@@ -75,13 +76,19 @@ export function useLiveSync(ready: boolean): void {
   }, [ready, userId]);
 }
 
-/** Live changes of the tasks, once a first load showed that the table is there. */
-export function useTasksLiveSync(): void {
+/** Live changes of the tasks and goals, each once a first load showed that its table is there. */
+export function useTablesLiveSync(): void {
   const userId = useAuthStore((state) => state.session?.user.id ?? null);
   const available = useTasksStore((state) => state.status === 'ready');
+  const goalsAvailable = useGoalsStore((state) => state.status === 'ready');
 
   useEffect(() => {
     if (!available || userId === null) return;
     return startTableRealtime(supabase, userId, 'tasks', handleTaskChange, () => void loadTasks());
   }, [available, userId]);
+
+  useEffect(() => {
+    if (!goalsAvailable || userId === null) return;
+    return startTableRealtime(supabase, userId, 'goals', handleGoalChange, () => void loadGoals());
+  }, [goalsAvailable, userId]);
 }

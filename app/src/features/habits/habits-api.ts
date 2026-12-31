@@ -1,12 +1,12 @@
 import { HABIT_WINDOW_DAYS } from '@alarm-calendar/core';
-import type { HabitCompletion } from '@alarm-calendar/core';
+import type { ReviewCompletion } from '@alarm-calendar/core';
 
 import { completionColumns } from '@/features/completions/completions-api';
 import { fail, ok, type Result } from '@/lib/result';
 import { supabase } from '@/lib/supabase';
 
 /** What scoring reads of a completion, plus the id a realtime DELETE identifies it by. */
-export interface HabitCompletionRow extends HabitCompletion {
+export interface HabitCompletionRow extends ReviewCompletion {
   id: string;
 }
 

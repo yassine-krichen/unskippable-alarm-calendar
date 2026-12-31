@@ -3,13 +3,13 @@ import { useState } from 'react';
 
 import { Progress } from '@/components/ui/progress';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { expandOccurrences } from '@/features/calendar/calendar-events';
+import { useReviewEntries } from '@/features/review/use-review';
 import { useEventsStore } from '@/features/events/events-store';
 import { useSettingsStore } from '@/features/settings/settings-store';
 import { useNow } from '@/hooks/use-now';
-import { addDays, startOfZonedDay, zonedDate } from '@/lib/zoned-time';
+import { addDays, zonedDate } from '@/lib/zoned-time';
 
-import { EarlierList, pastOccurrences } from './earlier-list';
+import { EarlierList } from './earlier-list';
 import { useMissesStore } from './misses-store';
 
 const PERIODS = [
@@ -27,17 +27,14 @@ export function MissSummarySection() {
   const waiting = useMissesStore((state) => state.waiting);
   const now = useNow();
   const [days, setDays] = useState<number>(28);
+  const tz = settings?.timezone ?? 'UTC';
+  const today = zonedDate(now, tz);
+  const recent = useReviewEntries(addDays(today, -1), today) ?? [];
   if (settings === null) return null;
 
-  const tz = settings.timezone;
-  const today = zonedDate(now, tz);
   const summary = summarizeMisses(misses, now.getTime() - days * MS_PER_DAY);
   const titles = new Map(events.map((event) => [event.id, event.title]));
   const worst = summary.byReason[0]?.count ?? 1;
-  const recent = pastOccurrences(
-    expandOccurrences(events, { from: startOfZonedDay(addDays(today, -1), tz), to: now }, settings, []),
-    now
-  );
 
   return (
     <section aria-labelledby="misses-heading" className="flex flex-col gap-4">
@@ -58,7 +55,7 @@ export function MissSummarySection() {
 
       {summary.total === 0 ? (
         <p className="text-sm text-muted-foreground">
-          Nothing logged in this period. Use "I can't do it" on an alarm, or Didn't below.
+          Nothing logged in this period. Use "I can't do it" on an alarm, or the review below.
         </p>
       ) : (
         <>
@@ -94,7 +91,7 @@ export function MissSummarySection() {
         <summary className="flex min-h-11 cursor-pointer items-center text-sm font-medium">
           Log one from today or yesterday
         </summary>
-        <EarlierList occurrences={recent} today={today} tz={tz} />
+        <EarlierList entries={recent} tz={tz} showDay />
       </details>
     </section>
   );

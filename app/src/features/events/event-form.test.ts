@@ -150,7 +150,12 @@ describe('eventToFormValues', () => {
   it('round-trips an event through the form unchanged', () => {
     const written = eventFormToWriteInput(eventToFormValues(row, 'Europe/Berlin'), 'Europe/Berlin');
     const { id: _id, user_id: _user, active: _active, updated_at: _updated, ...columns } = row;
-    expect(written).toEqual({ ...columns, show_in_calendar: true, alarm_level: null, skippable: false });
+    expect(written).toEqual({ ...columns, show_in_calendar: true, alarm_level: null, skippable: false, min_version: null, goal_id: null });
+  });
+
+  it('keeps the smallest version and the goal of an alarm', () => {
+    const full = { ...row, min_version: '10 minutes', goal_id: 'g1' };
+    expect(eventFormToWriteInput(eventToFormValues(full, 'Europe/Berlin'), 'Europe/Berlin')).toMatchObject({ min_version: '10 minutes', goal_id: 'g1' });
   });
 
   it('keeps an alarm hidden from the calendar hidden through the form, and shows a row with no flag', () => {

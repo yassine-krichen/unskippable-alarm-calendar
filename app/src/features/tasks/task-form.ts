@@ -21,6 +21,7 @@ export const taskFormSchema = z
     durationMin: z.number('Enter minutes.').int('Use whole minutes.').min(0).max(1440, 'At most 24 hours.'),
     deadlineDay: optionalDate,
     deadlineTime: optionalTime,
+    goalId: z.string().nullable(),
   })
   .superRefine((values, ctx) => {
     if (values.time !== '' && values.day === '') {
@@ -34,7 +35,7 @@ export const taskFormSchema = z
 export type TaskFormValues = z.infer<typeof taskFormSchema>;
 
 export function emptyTaskForm(list: TaskList): TaskFormValues {
-  return { list, title: '', notes: '', day: '', time: '', alarmLevel: null, durationMin: 0, deadlineDay: '', deadlineTime: '' };
+  return { list, title: '', notes: '', day: '', time: '', alarmLevel: null, durationMin: 0, deadlineDay: '', deadlineTime: '', goalId: null };
 }
 
 /** A deadline with no time is the end of its day. */
@@ -53,6 +54,7 @@ export function taskToFormValues(task: TaskRow, tz: string): TaskFormValues {
     durationMin: task.duration_min ?? 0,
     deadlineDay: deadline?.date ?? '',
     deadlineTime: deadline === null || deadline.time === END_OF_DAY ? '' : deadline.time,
+    goalId: task.goal_id ?? null,
   };
 }
 
@@ -67,5 +69,6 @@ export function taskFormToWriteInput(values: TaskFormValues, tz: string): TaskWr
     duration_min: values.durationMin === 0 ? null : values.durationMin,
     deadline_at:
       values.deadlineDay === '' ? null : instantFromZoned(values.deadlineDay, values.deadlineTime === '' ? END_OF_DAY : values.deadlineTime, tz).toISOString(),
+    goal_id: values.goalId,
   };
 }

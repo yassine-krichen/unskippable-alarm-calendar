@@ -5,8 +5,11 @@ import {
   EllipsisIcon,
   GraduationCapIcon,
   ListChecksIcon,
+  MoonIcon,
   SettingsIcon,
   SlidersHorizontalIcon,
+  TargetIcon,
+  TrendingUpIcon,
   WandSparklesIcon,
   type LucideIcon,
 } from 'lucide-react';
@@ -31,7 +34,7 @@ export const TAB_ITEMS: readonly TabItem[] = [
 ];
 
 /** The screens that open from More, one level below it. The tab bar is not shown on them. */
-export const MORE_CHILD_PATHS: readonly string[] = ['/plan', '/exams', '/modes', '/settings', '/about'];
+export const MORE_CHILD_PATHS: readonly string[] = ['/plan', '/review', '/week', '/goals', '/exams', '/modes', '/settings', '/about'];
 
 export interface SidebarItem {
   label: string;
@@ -47,7 +50,12 @@ export const SIDEBAR_GROUPS: ReadonlyArray<readonly SidebarItem[]> = [
     { label: 'Tasks', path: '/tasks', icon: ListChecksIcon },
     { label: 'Plan my day', path: '/plan', icon: WandSparklesIcon },
   ],
-  [{ label: 'Habits', path: '/stats', icon: ChartNoAxesColumnIcon }],
+  [
+    { label: 'Habits', path: '/stats', icon: ChartNoAxesColumnIcon },
+    { label: 'Goals', path: '/goals', icon: TargetIcon },
+    { label: 'Evening review', path: '/review', icon: MoonIcon },
+    { label: 'Weekly review', path: '/week', icon: TrendingUpIcon },
+  ],
   [
     { label: 'Exams', path: '/exams', icon: GraduationCapIcon },
     { label: 'Modes', path: '/modes', icon: SlidersHorizontalIcon },

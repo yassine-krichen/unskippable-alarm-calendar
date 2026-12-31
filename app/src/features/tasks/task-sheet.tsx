@@ -15,6 +15,7 @@ import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel, FieldLegen
 import { Input } from '@/components/ui/input';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { ChecklistEditor } from '@/features/checklists/checklist-editor';
+import { GoalPicker } from '@/features/goals/goal-picker';
 import { hapticSuccess, hapticWarning } from '@/lib/haptics';
 import { pickerWeekStart } from '@/lib/zoned-time';
 
@@ -215,6 +216,10 @@ function TaskForm({ task, settings, onDone }: { task: TaskRow; settings: Setting
             {errors.deadlineDay ? <FieldError errors={[errors.deadlineDay]} /> : null}
             {errors.deadlineTime ? <FieldError errors={[errors.deadlineTime]} /> : null}
           </FieldSet>
+
+          {values.list === 'todo' ? (
+            <Controller name="goalId" control={form.control} render={({ field }) => <GoalPicker id="task-goal" value={field.value} onChange={field.onChange} />} />
+          ) : null}
 
           <Controller
             name="notes"

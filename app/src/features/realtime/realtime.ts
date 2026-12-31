@@ -62,7 +62,7 @@ export function startRealtime(
 export function startTableRealtime(
   client: RealtimeClientLike,
   userId: string,
-  table: 'tasks',
+  table: 'tasks' | 'goals',
   onChange: (payload: ChangePayload) => void,
   onSubscribed: () => void
 ): () => void {

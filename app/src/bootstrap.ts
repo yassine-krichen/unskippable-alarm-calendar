@@ -1,6 +1,7 @@
 import { loadRecentCompletions } from '@/features/completions/completions-store';
 import { loadEvents } from '@/features/events/events-store';
 import { loadExamCompletions, loadExams } from '@/features/exams/exams-store';
+import { loadGoals } from '@/features/goals/goals-store';
 import { loadHabitCompletions } from '@/features/habits/habits-store';
 import { loadMisses } from '@/features/misses/misses-store';
 import { loadModes } from '@/features/modes/modes-store';
@@ -50,6 +51,7 @@ export async function bootstrap(userId: string): Promise<string | null> {
   // Best effort: the records kept on this device are already in the store.
   void loadMisses();
   void loadTasks();
+  void loadGoals();
   const [cheatDays, events, completions, modes, exams] = await Promise.all([
     loadCheatDays(),
     loadEvents(),
@@ -77,6 +79,7 @@ async function loadExamCompletionsAfter(eventsError: string | null): Promise<voi
 export async function refreshAll(): Promise<string[]> {
   void loadMisses();
   void loadTasks();
+  void loadGoals();
   const results = await Promise.all([
     loadSettings(),
     syncPassWallet(),

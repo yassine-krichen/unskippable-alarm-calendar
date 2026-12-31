@@ -8,7 +8,9 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { AddFab } from '@/features/app-shell/add-fab';
 import { TodayChecklists } from '@/features/checklists/today-checklists';
 import { AlarmGlyph } from '@/features/events/alarm-glyph';
-import { EarlierList, pastOccurrences } from '@/features/misses/earlier-list';
+import { EarlierList } from '@/features/misses/earlier-list';
+import { ReviewPrompt } from '@/features/review/review-prompt';
+import { useReviewEntries } from '@/features/review/use-review';
 import { WeatherCard } from '@/features/weather/weather-card';
 import { useForecast } from '@/features/weather/weather-store';
 import { PageHeader } from '@/features/app-shell/page-header';
@@ -60,6 +62,7 @@ function TodayScreen({ settings }: { settings: Settings }) {
   const focus = useFocusStatus();
   const { forecast } = useForecast(settings);
   const todays = data.allOccurrences.filter((item) => item.day === today);
+  const rang = useReviewEntries(today, today) ?? [];
   const loading = eventsStatus === 'idle' || eventsStatus === 'loading';
 
   function openAlarm(eventId: string, key: string): void {
@@ -122,6 +125,8 @@ function TodayScreen({ settings }: { settings: Settings }) {
 
           <FocusPanel status={focus} tz={tz} now={now} className="px-4 pb-3" />
 
+          <ReviewPrompt now={now} tz={tz} className="px-4 pb-3" />
+
           <LateTasks now={now} tz={tz} className="px-4 pb-3" />
 
           {data.skipped !== null ? (
@@ -134,14 +139,14 @@ function TodayScreen({ settings }: { settings: Settings }) {
 
           <TodayChecklists day={today} tz={tz} now={now} events={events} occurrences={todays} />
 
-          {pastOccurrences(todays, now).length > 0 ? (
+          {rang.length > 0 ? (
             <details className="group px-4 pb-1">
               <summary className="flex min-h-11 cursor-pointer items-center gap-2 text-sm font-medium">
                 <HistoryIcon aria-hidden="true" className="size-4" />
                 Earlier today
                 <ChevronDownIcon aria-hidden="true" className="ml-auto size-4 text-muted-foreground group-open:rotate-180" />
               </summary>
-              <EarlierList occurrences={pastOccurrences(todays, now)} today={today} tz={tz} />
+              <EarlierList entries={rang} tz={tz} />
             </details>
           ) : null}
 

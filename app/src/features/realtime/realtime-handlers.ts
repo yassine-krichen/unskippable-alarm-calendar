@@ -2,6 +2,7 @@ import type {
   CompletionRow,
   EventRow,
   ExamRow,
+  GoalRow,
   HolidaySettings,
   ModeActivationRow,
   ModeRow,
@@ -19,6 +20,7 @@ import {
   upsertExamCompletion,
   useExamsStore,
 } from '@/features/exams/exams-store';
+import { applyRemoteGoal } from '@/features/goals/goals-store';
 import { removeHabitCompletion, upsertHabitCompletion } from '@/features/habits/habits-store';
 import { removeRealtimeRow, upsertRealtimeRow } from '@/features/modes/modes-store';
 import type { HabitCompletionRow } from '@/features/habits/habits-api';
@@ -148,6 +150,18 @@ export function handleTaskChange(payload: ChangePayload): void {
   applyRemoteTask(id, payload.new as unknown as TaskRow);
 }
 
+/** goals: like the tasks. */
+export function handleGoalChange(payload: ChangePayload): void {
+  const id = payload.eventType === 'DELETE' ? payload.old.id : payload.new.id;
+  if (typeof id !== 'string') return;
+  if (payload.eventType === 'DELETE') {
+    applyRemoteGoal(id, null);
+    return;
+  }
+  if (!hasString(payload.new, 'title') || !hasString(payload.new, 'deadline') || !hasString(payload.new, 'updated_at')) return;
+  applyRemoteGoal(id, payload.new as unknown as GoalRow);
+}
+
 const PRAYER_NUMBER_KEYS = [
   'latitude',
   'longitude',
@@ -208,6 +222,7 @@ export function handleSettingsChange(payload: ChangePayload): void {
     ...(row.exam_mode_days_before === undefined || row.exam_mode_days_before === null
       ? {}
       : { exam_mode_days_before: Number(row.exam_mode_days_before) }),
+    ...(row.stats_start === null || typeof row.stats_start === 'string' ? { stats_start: row.stats_start } : {}),
     ...prayerFieldsOf(row),
     ...holidayFieldsOf(row),
   };

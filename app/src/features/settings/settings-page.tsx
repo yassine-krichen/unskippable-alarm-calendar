@@ -1,3 +1,4 @@
+import { statsStartOf } from '@alarm-calendar/core';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { InfoIcon, LogOutIcon, MoonIcon, SlidersHorizontalIcon, SunIcon } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
@@ -5,6 +6,7 @@ import { Controller, useForm } from 'react-hook-form';
 import { useNavigate } from 'react-router';
 import { toast } from 'sonner';
 
+import { DatePicker } from '@/components/date-picker';
 import { useTheme } from '@/components/theme-provider';
 import { Button } from '@/components/ui/button';
 import {
@@ -26,7 +28,9 @@ import { useAuthStore } from '@/features/auth/auth-store';
 import { PermissionsPanel } from '@/features/permissions/permissions-panel';
 import { useUpdateStore } from '@/features/updates/update-store';
 import { useIsPhoneLayout } from '@/hooks/use-media-query';
+import { useHasColumn } from '@/lib/optional-columns';
 import { detectPlatform } from '@/lib/platform';
+import { pickerWeekStart } from '@/lib/zoned-time';
 
 import { AlarmSoundFields } from './alarm-sound-fields';
 import { holidayFormToPatch, holidayFormValues } from './holiday-settings';
@@ -62,6 +66,7 @@ export function SettingsPage() {
   const { theme, setTheme } = useTheme();
   const platform = detectPlatform();
   const updateAvailable = useUpdateStore((state) => state.latest !== null);
+  const hasStatsStart = useHasColumn('settings', 'stats_start');
   const [signingOut, setSigningOut] = useState(false);
   const desktop = platform === 'electron' ? window.desktopApi : undefined;
   // Null until the desktop app answers; the switch stays disabled meanwhile.
@@ -91,6 +96,7 @@ export function SettingsPage() {
           weekStartsOn: settings.week_starts_on,
           refireSeconds: settings.refire_seconds,
           graceMinutes: settings.grace_minutes,
+          statsStart: statsStartOf(settings) ?? '',
           ...prayerFormValues(settings),
           ...holidayFormValues(settings),
         }
@@ -118,6 +124,7 @@ export function SettingsPage() {
       week_starts_on: values.weekStartsOn,
       refire_seconds: values.refireSeconds,
       grace_minutes: values.graceMinutes,
+      ...(hasStatsStart ? { stats_start: values.statsStart === '' ? null : values.statsStart } : {}),
       ...prayerFormToPatch(values),
       ...holidayFormToPatch(values),
     });
@@ -303,6 +310,38 @@ export function SettingsPage() {
         </FieldSet>
 
         <Separator />
+
+        {hasStatsStart ? (
+          <>
+            <FieldSet>
+              <FieldLegend>Scores</FieldLegend>
+              <Controller
+                name="statsStart"
+                control={form.control}
+                render={({ field, fieldState }) => (
+                  <Field data-invalid={fieldState.invalid}>
+                    <FieldLabel htmlFor="settings-stats-start">Count from</FieldLabel>
+                    <DatePicker
+                      id="settings-stats-start"
+                      value={field.value}
+                      onChange={(date) => field.onChange(date)}
+                      weekStartsOn={pickerWeekStart(settings.week_starts_on)}
+                      placeholder="The beginning"
+                      clearable
+                      invalid={fieldState.invalid}
+                    />
+                    <FieldDescription>
+                      Scores, streaks and ranks start here. Nothing older is deleted: it stays in the reviews, and clearing the date counts it again.
+                    </FieldDescription>
+                    {fieldState.invalid ? <FieldError errors={[fieldState.error]} /> : null}
+                  </Field>
+                )}
+              />
+            </FieldSet>
+
+            <Separator />
+          </>
+        ) : null}
 
         <PrayerSettingsSection form={form} settings={settings} />
 

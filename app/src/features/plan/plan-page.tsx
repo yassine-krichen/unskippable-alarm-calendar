@@ -13,6 +13,7 @@ import {
 } from '@alarm-calendar/core';
 import { MoonStarIcon, Undo2Icon } from 'lucide-react';
 import { useMemo, useState } from 'react';
+import { useLocation } from 'react-router';
 import { toast } from 'sonner';
 
 import { DatePicker } from '@/components/date-picker';
@@ -55,7 +56,9 @@ function PlanScreen({ settings }: { settings: Settings }) {
   const now = useNow();
   const today = zonedDate(now, tz);
   const tomorrow = addDays(today, 1);
-  const [day, setDay] = useState(today);
+  // The evening review opens this for tomorrow.
+  const asked: unknown = (useLocation().state as { day?: unknown } | null)?.day;
+  const [day, setDay] = useState(typeof asked === 'string' && asked > today ? asked : today);
   const [window, setWindow] = useState<DayWindow>(readDayWindow);
   // What the person changed from the suggestion, per to-do.
   const [picks, setPicks] = useState<ReadonlyMap<string, boolean>>(new Map());

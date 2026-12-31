@@ -63,12 +63,15 @@ describe('settingsFormSchema', () => {
     weekStartsOn: 0,
     refireSeconds: 120,
     graceMinutes: 30,
+    statsStart: '2027-01-01',
     ...prayerFormValues({ user_id: 'u1', timezone: 'Africa/Tunis', week_starts_on: 0, refire_seconds: 120, pass_cap: 2, grace_minutes: 30 }),
     ...holidayFormValues({ user_id: 'u1', timezone: 'Africa/Tunis', week_starts_on: 0, refire_seconds: 120, pass_cap: 2, grace_minutes: 30 }),
   };
 
   it('mirrors the database checks', () => {
     expect(settingsFormSchema.safeParse(valid).success).toBe(true);
+    expect(settingsFormSchema.safeParse({ ...valid, statsStart: '' }).success).toBe(true);
+    expect(settingsFormSchema.safeParse({ ...valid, statsStart: '2027-02-30' }).success).toBe(false);
     expect(settingsFormSchema.safeParse({ ...valid, weekStartsOn: 7 }).success).toBe(false);
     expect(settingsFormSchema.safeParse({ ...valid, refireSeconds: 0 }).success).toBe(false);
     expect(settingsFormSchema.safeParse({ ...valid, graceMinutes: -1 }).success).toBe(false);

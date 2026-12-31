@@ -7,7 +7,7 @@ import { fail, ok, type Result } from '@/lib/result';
 import type { EventWriteInput } from './event-form';
 
 const BASE_COLUMNS =
-  'id, user_id, title, notes, start_at, duration_min, repeat_unit, repeat_interval, repeat_weekdays, ends_at, max_snoozes, snooze_minutes, passable, color, active, created_at, updated_at, kind, prayer, exam_id, exam_role, catch_up_of, show_in_calendar';
+  'id, user_id, title, notes, start_at, duration_min, repeat_unit, repeat_interval, repeat_weekdays, ends_at, max_snoozes, snooze_minutes, passable, color, active, created_at, updated_at, kind, prayer, exam_id, exam_role, catch_up_of, show_in_calendar, agent_key';
 
 const eventColumns = optionalColumnsOf('events', BASE_COLUMNS, EVENT_OPTIONAL_COLUMNS);
 
@@ -66,12 +66,26 @@ export async function insertCatchUps(inputs: EventWriteInput[]): Promise<Result<
 }
 
 /** Editing a recurring event changes the whole series going forward; past completions stay. */
-export async function updateEvent(id: string, input: EventWriteInput): Promise<Result<EventRow>> {
+export async function updateEvent(id: string, input: Partial<EventWriteInput> & { active?: boolean }): Promise<Result<EventRow>> {
   const { data, error } = await eventColumns.run((columns, strip) =>
     supabase.from('events').update(strip(input)).eq('id', id).select(columns).single<EventRow>()
   );
   if (error || data === null) return fail(error?.message ?? 'No data');
   return ok(data);
+}
+
+/** The app's own alarm with a fixed key: changed (and switched on again) when it exists, made when it does not. */
+export async function saveKeyedEvent(key: string, input: EventWriteInput): Promise<Result<EventRow>> {
+  const { data, error } = await eventColumns.run((columns, strip) =>
+    supabase
+      .from('events')
+      .update({ ...strip(input), active: true })
+      .eq('agent_key', key)
+      .select(columns)
+      .maybeSingle<EventRow>()
+  );
+  if (error) return fail(error.message);
+  return data === null ? createEvent({ ...input, agent_key: key }) : ok(data);
 }
 
 /** Delete is a soft delete: the row stays so completions keep their event. */

@@ -23,6 +23,20 @@ export async function fetchTasks(now: Date = new Date()): Promise<Result<TaskRow
   return ok(data ?? []);
 }
 
+/** What was ticked off in a stretch of days, for looking further back than the lists go. */
+export async function fetchTasksDoneBetween(from: Date, to: Date): Promise<Result<TaskRow[]>> {
+  const { data, error } = await supabase
+    .from('tasks')
+    .select(TASK_COLUMNS)
+    .eq('active', true)
+    .gte('done_at', from.toISOString())
+    .lt('done_at', to.toISOString())
+    .limit(LIMIT)
+    .overrideTypes<TaskRow[], { merge: false }>();
+  if (error) return isMissingTable(error) ? ok([]) : fail(error.message);
+  return ok(data ?? []);
+}
+
 export async function createTask(input: TaskWriteInput): Promise<Result<TaskRow>> {
   // user_id defaults to auth.uid() in the database; RLS rejects anything else.
   const { data, error } = await supabase.from('tasks').insert(input).select(TASK_COLUMNS).single<TaskRow>();

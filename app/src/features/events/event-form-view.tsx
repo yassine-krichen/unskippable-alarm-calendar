@@ -37,6 +37,7 @@ import { Switch } from '@/components/ui/switch';
 import { ChecklistEditor } from '@/features/checklists/checklist-editor';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import type { Occurrence } from '@/features/calendar/calendar-events';
+import { GoalPicker } from '@/features/goals/goal-picker';
 import { EventRank } from '@/features/habits/event-rank';
 import { useHasColumn } from '@/lib/optional-columns';
 import { formatDay, weekdayName, weekdayShortName } from '@/lib/zoned-time';
@@ -130,6 +131,7 @@ export function EventFormView({ target, settings, onDone }: EventFormViewProps) 
   const repeating = isRepeating(repeatState);
   const weekly = usesWeekdays(repeatState);
   const hasLevels = useHasColumn('events', 'alarm_level');
+  const hasMinVersion = useHasColumn('events', 'min_version');
   const level = alarmLevelOf({
     kind: editing?.kind,
     exam_role: editing?.exam_role,
@@ -498,6 +500,25 @@ export function EventFormView({ target, settings, onDone }: EventFormViewProps) 
                 />
               )}
             </>
+          ) : null}
+
+          {hasMinVersion && repeating ? (
+            <Controller
+              name="minVersion"
+              control={form.control}
+              render={({ field, fieldState }) => (
+                <Field data-invalid={fieldState.invalid}>
+                  <FieldLabel htmlFor="event-min-version">Smallest version that counts (optional)</FieldLabel>
+                  <Input {...field} id="event-min-version" autoComplete="off" placeholder="10 minutes" aria-invalid={fieldState.invalid} />
+                  <FieldDescription>For a bad day. The alarm offers it as a button, and it counts as half instead of a miss.</FieldDescription>
+                  {fieldState.invalid ? <FieldError errors={[fieldState.error]} /> : null}
+                </Field>
+              )}
+            />
+          ) : null}
+
+          {hasMinVersion ? (
+            <Controller name="goalId" control={form.control} render={({ field }) => <GoalPicker id="event-goal" value={field.value} onChange={field.onChange} />} />
           ) : null}
 
           <Controller
