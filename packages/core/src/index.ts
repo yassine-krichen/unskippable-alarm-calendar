@@ -37,3 +37,7 @@ export * from './releases';
 export * from './optional-columns';
 export * from './tasks';
 export * from './day-plan';
+export * from './partial';
+export * from './goals';
+export * from './review';
+export * from './suggestions';

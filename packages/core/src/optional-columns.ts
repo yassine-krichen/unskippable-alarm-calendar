@@ -69,5 +69,6 @@ export class OptionalColumns {
 }
 
 /** Optional columns of each table, newest last. The base columns are the ones every installed version can rely on. */
-export const EVENT_OPTIONAL_COLUMNS = ['group_id', 'alarm_level', 'skippable', 'task_id'] as const;
+export const EVENT_OPTIONAL_COLUMNS = ['group_id', 'alarm_level', 'skippable', 'task_id', 'min_version', 'goal_id', 'suggestion_snoozed_until'] as const;
 export const COMPLETION_OPTIONAL_COLUMNS = ['percent', 'partial_reason'] as const;
+export const SETTINGS_OPTIONAL_COLUMNS = ['stats_start'] as const;

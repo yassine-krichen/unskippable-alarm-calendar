@@ -25,6 +25,8 @@ export interface TaskRow {
   /** ISO instant to finish by. */
   deadline_at: string | null;
   done_at: string | null;
+  /** The goal it works towards (goals.ts). */
+  goal_id: string | null;
   /** False once deleted. */
   active: boolean;
   created_at: string;
@@ -33,11 +35,11 @@ export interface TaskRow {
 
 /** The columns a client writes. */
 export type TaskWriteInput = Partial<
-  Pick<TaskRow, 'list' | 'title' | 'notes' | 'scheduled_on' | 'scheduled_at' | 'alarm_level' | 'duration_min' | 'deadline_at' | 'done_at' | 'active'>
+  Pick<TaskRow, 'list' | 'title' | 'notes' | 'scheduled_on' | 'scheduled_at' | 'alarm_level' | 'duration_min' | 'deadline_at' | 'done_at' | 'goal_id' | 'active'>
 >;
 
 export const TASK_COLUMNS =
-  'id, user_id, list, title, notes, scheduled_on, scheduled_at, alarm_level, duration_min, deadline_at, done_at, active, created_at, updated_at';
+  'id, user_id, list, title, notes, scheduled_on, scheduled_at, alarm_level, duration_min, deadline_at, done_at, goal_id, active, created_at, updated_at';
 
 export const MAX_TASK_TITLE = 120;
 

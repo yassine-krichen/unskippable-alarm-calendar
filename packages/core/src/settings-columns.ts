@@ -5,7 +5,7 @@ const PRAYER_COLUMNS =
 
 const HOLIDAY_COLUMNS = 'holiday_country, islamic_holidays, hijri_offset_days';
 
-/** Every settings column a client reads (a select list). */
+/** Every settings column a client reads (a select list); SETTINGS_OPTIONAL_COLUMNS come on top. */
 export const SETTINGS_COLUMNS = `user_id, timezone, week_starts_on, refire_seconds, pass_cap, grace_minutes, exam_mode_days_before, ${PRAYER_COLUMNS}, ${HOLIDAY_COLUMNS}`;
 
 /**
@@ -38,6 +38,7 @@ export const WRITABLE_SETTINGS_COLUMNS = [
   'holiday_country',
   'islamic_holidays',
   'hijri_offset_days',
+  'stats_start',
 ] as const;
 
 export type WritableSettingsColumn = (typeof WRITABLE_SETTINGS_COLUMNS)[number];

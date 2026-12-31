@@ -115,7 +115,7 @@ describe('which to-dos a plan offers', () => {
   const now = new Date(at('08:00'));
   const task = (id: string, over: Partial<TaskRow>): TaskRow => ({
     id, user_id: 'u', list: 'todo', title: id, notes: null, scheduled_on: null, scheduled_at: null, alarm_level: null, duration_min: null,
-    deadline_at: null, done_at: null, active: true, created_at: at('00:00'), updated_at: at('00:00'), ...over,
+    deadline_at: null, done_at: null, goal_id: null, active: true, created_at: at('00:00'), updated_at: at('00:00'), ...over,
   });
   const tasks = [
     task('someday', {}),

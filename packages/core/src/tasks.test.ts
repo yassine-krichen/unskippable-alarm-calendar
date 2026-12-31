@@ -18,6 +18,7 @@ const task = (id: string, over: Partial<TaskRow> = {}): TaskRow => ({
   duration_min: null,
   deadline_at: null,
   done_at: null,
+  goal_id: null,
   active: true,
   created_at: '2027-01-01T00:00:00.000Z',
   updated_at: '2027-01-01T00:00:00.000Z',

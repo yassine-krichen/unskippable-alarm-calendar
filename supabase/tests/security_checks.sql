@@ -5,11 +5,11 @@
 select 'rls enabled: ' || c.relname as name, 'true' as expected, c.relrowsecurity::text as actual,
   case when c.relrowsecurity then 'PASS' else 'FAIL' end as result
 from pg_class c join pg_namespace n on n.oid = c.relnamespace
-where n.nspname = 'public' and c.relname in ('events', 'completions', 'settings', 'pass_wallet', 'cheat_days', 'exams', 'modes', 'mode_rules', 'mode_activations', 'misses', 'tasks', 'agent_changes')
+where n.nspname = 'public' and c.relname in ('events', 'completions', 'settings', 'pass_wallet', 'cheat_days', 'exams', 'modes', 'mode_rules', 'mode_activations', 'misses', 'tasks', 'agent_changes', 'goals')
 union all
 select 'policy count: ' || t, expected::text, coalesce(p.cnt, 0)::text,
   case when coalesce(p.cnt, 0) = expected then 'PASS' else 'FAIL' end
-from (values ('events', 4), ('completions', 4), ('settings', 3), ('pass_wallet', 1), ('cheat_days', 1), ('exams', 4), ('modes', 4), ('mode_rules', 4), ('mode_activations', 4), ('misses', 4), ('tasks', 4), ('agent_changes', 4)) as v(t, expected)
+from (values ('events', 4), ('completions', 4), ('settings', 3), ('pass_wallet', 1), ('cheat_days', 1), ('exams', 4), ('modes', 4), ('mode_rules', 4), ('mode_activations', 4), ('misses', 4), ('tasks', 4), ('agent_changes', 4), ('goals', 4)) as v(t, expected)
 left join (select tablename, count(*) cnt from pg_policies where schemaname = 'public' group by tablename) p on p.tablename = v.t
 union all
 select 'policies only to authenticated: ' || tablename, 'true', bool_and(roles = '{authenticated}')::text,
@@ -34,6 +34,7 @@ from (values
   ('authenticated', 'modes', 'SELECT', true), ('authenticated', 'modes', 'DELETE', true),
   ('authenticated', 'mode_rules', 'SELECT', true), ('authenticated', 'mode_rules', 'INSERT', true), ('authenticated', 'mode_rules', 'UPDATE', true), ('authenticated', 'mode_rules', 'DELETE', true),
   ('anon', 'tasks', 'SELECT', false), ('anon', 'tasks', 'INSERT', false), ('anon', 'tasks', 'UPDATE', false), ('anon', 'tasks', 'DELETE', false),
+  ('anon', 'goals', 'SELECT', false), ('anon', 'goals', 'INSERT', false), ('anon', 'goals', 'UPDATE', false), ('anon', 'goals', 'DELETE', false),
   ('anon', 'agent_changes', 'SELECT', false), ('anon', 'agent_changes', 'INSERT', false), ('anon', 'agent_changes', 'UPDATE', false), ('anon', 'agent_changes', 'DELETE', false),
   -- What was changed cannot be rewritten: only its undo columns are writable.
   ('authenticated', 'agent_changes', 'SELECT', true), ('authenticated', 'agent_changes', 'UPDATE', false),
@@ -47,7 +48,7 @@ select format('%s can %s %s', role, priv, tbl), 'false',
   case when has_table_privilege(role, 'public.' || tbl, priv) then 'FAIL' else 'PASS' end
 from unnest(array['anon', 'authenticated']) as role
 cross join unnest(array['TRUNCATE', 'REFERENCES', 'TRIGGER']) as priv
-cross join unnest(array['events', 'completions', 'settings', 'pass_wallet', 'cheat_days', 'exams', 'modes', 'mode_rules', 'mode_activations', 'misses', 'tasks', 'agent_changes']) as tbl
+cross join unnest(array['events', 'completions', 'settings', 'pass_wallet', 'cheat_days', 'exams', 'modes', 'mode_rules', 'mode_activations', 'misses', 'tasks', 'agent_changes', 'goals']) as tbl
 union all
 -- settings is writable by column: pass_cap must stay out of reach, and so must
 -- the table-level privileges that would imply every column.
@@ -74,7 +75,9 @@ from unnest(array[
   'asr_factor', 'fajr_offset_min', 'dhuhr_offset_min', 'asr_offset_min', 'maghrib_offset_min', 'isha_offset_min',
   'pre_prayer_minutes', 'prayer_max_snoozes', 'prayer_snooze_minutes',
   -- prayer_windows migration
-  'pre_prayer_skip_fajr'
+  'pre_prayer_skip_fajr',
+  -- honest_tracking migration
+  'stats_start'
 ]) as col
 cross join (values
   ('authenticated', 'INSERT', true), ('authenticated', 'UPDATE', true), ('authenticated', 'SELECT', true),
@@ -115,7 +118,7 @@ union all
 select 'realtime publication has ' || t, 'true',
   exists (select 1 from pg_publication_tables where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = t)::text,
   case when exists (select 1 from pg_publication_tables where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = t) then 'PASS' else 'FAIL' end
-from unnest(array['events', 'completions', 'cheat_days', 'settings', 'exams', 'modes', 'mode_rules', 'mode_activations', 'misses', 'tasks']) as t
+from unnest(array['events', 'completions', 'cheat_days', 'settings', 'exams', 'modes', 'mode_rules', 'mode_activations', 'misses', 'tasks', 'goals']) as t
 union all
 -- events.created_at is table-writable by the client roles, so a trigger must pin it
 -- (set on insert, unchanged on update). Needs the events_created_at migration.

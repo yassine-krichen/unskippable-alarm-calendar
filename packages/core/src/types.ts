@@ -82,6 +82,10 @@ export interface EventRow {
   skippable?: boolean;
   /** The smallest version that still counts, like "10 minutes"; doing it is a partial completion. */
   min_version?: string | null;
+  /** The goal this alarm works towards (goals.ts). */
+  goal_id?: string | null;
+  /** 'yyyy-MM-dd': no suggestion about this habit before that day (suggestions.ts). */
+  suggestion_snoozed_until?: string | null;
 }
 
 /** The two kinds of alarm an exam owns (roadmap v2, phase 4). Both are one-off 'normal' events. */

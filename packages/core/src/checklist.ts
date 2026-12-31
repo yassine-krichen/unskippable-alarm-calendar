@@ -1,3 +1,5 @@
+import { PARTIAL_PERCENTS, type PartialPercent } from './partial';
+
 /**
  * Checklists live in an alarm's notes, so they need no column, reach every device and engine as before, and can
  * be edited as plain text: a line starting with "- " (or "[ ] ") is one item, every other line is free text.
@@ -19,6 +21,14 @@ export function parseChecklist(notes: string | null | undefined): Checklist {
     else rest.push(line);
   }
   return { items, text: rest.join('\n').trim() };
+}
+
+/** What a list with some of its items ticked counts as: the nearest quarter, but never all of it while one is open. */
+export function suggestedPercent(ticked: number, total: number): PartialPercent | 100 | null {
+  if (total <= 0 || ticked <= 0) return null;
+  if (ticked >= total) return 100;
+  const quarter = Math.min(3, Math.max(1, Math.round((ticked / total) * 4)));
+  return PARTIAL_PERCENTS[quarter - 1] ?? 25;
 }
 
 /** Notes made of the items followed by the free text; blank items are dropped. Null when both are empty. */
