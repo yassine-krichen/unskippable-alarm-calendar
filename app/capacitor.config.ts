@@ -8,6 +8,8 @@ const config: CapacitorConfig = {
   webDir: 'dist-android',
   android: {
     path: '../android',
+    // Same as the splash screen and the dark theme, so opening the app never flashes white.
+    backgroundColor: '#0a0a0a',
   },
 };
 

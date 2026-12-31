@@ -144,8 +144,9 @@ bundled sound. Removing it in Settings deletes the copy.
 
 `node scripts/generate-sounds.mjs` (repository root) writes the alarm sounds to `app/public/sounds/` (four gentle
 melodies and the three older loud tones, synthesised, no third-party audio). Their ids are in
-`packages/core/src/alarm-sound.ts`. `pnpm --filter @alarm-calendar/electron generate-assets` writes `assets/tray.png`
-and the multi-size `assets/icon.ico`. Output is committed.
+`packages/core/src/alarm-sound.ts`. `node scripts/generate-icons.mjs` draws the logo and
+every icon made from it: `assets/tray.png`, the multi-size `assets/icon.ico`, the favicon and the Android icons
+(`docs/brand/README.md`). Output is committed.
 
 ## Packaging
 

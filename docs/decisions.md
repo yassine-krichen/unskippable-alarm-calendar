@@ -135,11 +135,11 @@ mirror (step 10) and the app code must follow these.
     administrator rights; app data (`%APPDATA%\Alarm Calendar`) is kept on uninstall.
   - `pnpm-workspace.yaml` sets `electron-winstaller: false` under `allowBuilds` (it is only used by
     electron-builder's Squirrel target, which is not built).
-- **Alarm sounds are generated, not downloaded.** `electron/scripts/generate-assets.mjs` synthesises
+- **Alarm sounds are generated, not downloaded.** `scripts/generate-sounds.mjs` synthesises
   `bell.wav`, `chime.wav` and `pulse.wav` (44.1 kHz mono 16-bit, one loop cycle each that ends in
   silence), scaled to the same RMS so none is much louder than the others. WAV rather than mp3 (spec
   section 9) because there is no dependency-free mp3 encoder and no third-party audio is allowed in the
-  repo; the three files total about 690 KB. The same script draws the clock icon at 16 to 256 px into
+  repo; the three files total about 690 KB. The icons are drawn by `scripts/generate-icons.mjs` into
   `electron/assets/icon.ico` and `tray.png`.
 - **Spec step 7 "permission flow copy" is Android-only** (section 10) and waits for the Android project.
 - **The desktop alarm is a centered, 70%-opaque panel, not a full-screen layer (roadmap v2, phase 0).**
